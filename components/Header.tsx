@@ -5,7 +5,7 @@ import LogoMark from "./LogoMark";
 import Nav from "./Nav";
 import ThemeToggle from "./ThemeToggle";
 import { siteConfig } from "@/lib/config";
-import { SESSION_COOKIE, verifySession } from "@/lib/auth";
+import { SESSION_COOKIE, adminGoogleEmail, verifySession } from "@/lib/auth";
 import { USER_SESSION_COOKIE, verifyUserSession } from "@/lib/user-auth";
 import { getPublicUser } from "@/lib/users";
 
@@ -14,6 +14,8 @@ export default async function Header() {
   const isAdmin = await verifySession(jar.get(SESSION_COOKIE)?.value);
   const userId = await verifyUserSession(jar.get(USER_SESSION_COOKIE)?.value);
   const user = userId ? await getPublicUser(userId) : null;
+  // Admin email bilan kirgan oddiy foydalanuvchiga ham admin tugmasi ko'rinadi (/admin Google orqali tasdiqlaydi)
+  const showAdmin = isAdmin || (user?.email ?? "").trim().toLowerCase() === adminGoogleEmail();
 
   return (
     <header className="sticky top-0 z-40 bg-surface">
@@ -24,7 +26,7 @@ export default async function Header() {
         </Link>
 
         <div className="flex items-center gap-1">
-          {isAdmin && (
+          {showAdmin && (
             <Link
               href="/admin"
               aria-label="Admin panel"
