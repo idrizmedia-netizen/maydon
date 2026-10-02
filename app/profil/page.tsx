@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
+import Link from "next/link";
+import { adminGoogleEmail } from "@/lib/auth";
 import { USER_SESSION_COOKIE, verifyUserSession } from "@/lib/user-auth";
 import { getUserById } from "@/lib/users";
 import { getUserComments } from "@/lib/comments";
@@ -26,6 +28,8 @@ export default async function ProfilePage() {
     })
   );
 
+  const isAdminEmail = user.email.trim().toLowerCase() === adminGoogleEmail();
+
   return (
     <div className="mx-auto mt-4 max-w-lg space-y-8">
       <div className="flex items-center justify-between">
@@ -36,6 +40,19 @@ export default async function ProfilePage() {
           </button>
         </form>
       </div>
+
+      {isAdminEmail && (
+        <section className="rounded border border-line bg-surface p-5">
+          <h2 className="mb-2 font-bold">Admin panel</h2>
+          <p className="mb-4 text-sm text-muted">Maqolalar va o'yinlarni boshqarish. Kirish Google orqali tasdiqlanadi.</p>
+          <Link
+            href="/admin"
+            className="inline-block rounded bg-[#0F172A] px-4 py-2 text-sm font-bold text-white hover:opacity-90"
+          >
+            Admin panelga o'tish
+          </Link>
+        </section>
+      )}
 
       <section className="rounded border border-line bg-surface p-5">
         <h2 className="mb-4 font-bold">Profil ma'lumotlari</h2>
