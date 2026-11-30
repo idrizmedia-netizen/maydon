@@ -25,7 +25,7 @@ export default async function HomePage() {
       <div className="rounded border border-line bg-surface p-8">
         <h1 className="text-2xl font-extrabold tracking-tight">Hozircha maqola yo'q</h1>
         <p className="mt-2 text-muted">
-          <code>content/articles</code> papkasiga <code>.md</code> fayl qo'shing, yangilik shu yerda paydo bo'ladi.
+          Admin paneldan (<code>/admin</code>) birinchi maqolani qo'shing, u shu yerda paydo bo'ladi.
         </p>
       </div>
     );
