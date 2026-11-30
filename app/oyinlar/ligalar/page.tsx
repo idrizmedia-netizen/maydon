@@ -1,28 +1,15 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { categories } from "@/lib/config";
-import { getGames } from "@/lib/games";
-import { dateTashkent, dayDiff, formatDate, shiftDate, todayTashkent } from "@/lib/format";
+import LeagueBadge from "@/components/LeagueBadge";
+import { getGames, type Game } from "@/lib/games";
+import { todayTashkent } from "@/lib/format";
+import { GAME_CENTER_ITEMS, FOOTBALL_LEAGUES } from "@/lib/sports-api";
 import { getTeamLogos } from "@/lib/team-logo";
-import { GAME_CENTER_ITEMS } from "@/lib/sports-api";
-import GameDatePicker from "@/components/GameDatePicker";
-
-function TeamLogo({ src }: { src: string | null }) {
-  if (!src) return null;
-  // eslint-disable-next-line @next/next/no-img-element
-  return <img src={src} alt="" width={22} height={22} className="inline-block shrink-0 rounded-full object-contain" />;
-}
 
 export const metadata: Metadata = {
-  title: "O'yinlar markazi",
-  description: "Bugungi va yaqin kunlardagi sport o'yinlari, natijalar va jadval.",
-  alternates: { canonical: "/oyinlar" },
-  openGraph: {
-    type: "website",
-    title: "O'yinlar markazi",
-    description: "Bugungi va yaqin kunlardagi sport o'yinlari, natijalar va jadval.",
-    url: "/oyinlar",
-  },
+  title: "Ligalar",
+  description: "Maydon qamrab oladigan barcha musobaqalar ro'yxati va bugungi o'yinlar.",
+  alternates: { canonical: "/oyinlar/ligalar" },
 };
 export const dynamic = "force-dynamic";
 
@@ -32,205 +19,153 @@ const STATUS_LABEL: Record<string, string> = {
   tugadi: "tugadi",
 };
 
-const TABS = [
-  { offset: -1, label: "Kecha" },
-  { offset: 0, label: "Bugun" },
-  { offset: 1, label: "Ertaga" },
-];
-
-// `kun` parametri ikki xil bo'lishi mumkin: tab offset ("-1","0","1") yoki
-// kalendardan tanlangan aniq sana ("YYYY-MM-DD").
-function resolveDate(kun: string | undefined): string {
-  if (kun && /^\d{4}-\d{2}-\d{2}$/.test(kun)) return kun;
-  const offset = TABS.some((t) => String(t.offset) === kun) ? Number(kun) : 0;
-  return dateTashkent(offset);
+function TeamLogo({ src }: { src: string | null }) {
+  if (!src) return <span className="inline-block h-5 w-5 shrink-0 rounded-full bg-line" aria-hidden="true" />;
+  // eslint-disable-next-line @next/next/no-img-element
+  return <img src={src} alt="" width={20} height={20} className="inline-block h-5 w-5 shrink-0 rounded-full object-contain" />;
 }
 
-type Props = { searchParams: Promise<{ kun?: string; liga?: string }> };
+function plural(n: number) {
+  return `${n} ta o'yin`;
+}
 
-export default async function PublicGameCenterPage({ searchParams }: Props) {
-  const sp = await searchParams;
-  const date = resolveDate(sp.kun);
-  const activeOffset = dayDiff(todayTashkent(), date); // tablardan biriga mos kelsa, o'shani belgilaydi
-  const isCustomDate = !TABS.some((t) => t.offset === activeOffset);
-  const prevDate = shiftDate(date, -1);
-  const nextDate = shiftDate(date, 1);
+export default async function LeaguesPage() {
+  const todayGames = await getGames(todayTashkent());
+  const logos = await getTeamLogos(todayGames.flatMap((g) => [g.team1, g.team2])).catch(
+    () => ({} as Record<string, string | null>)
+  );
 
-  const allGames = await getGames(date);
-  const games = sp.liga ? allGames.filter((g) => g.league === sp.liga || g.category === sp.liga) : allGames;
-  const logos = await getTeamLogos(games.flatMap((g) => [g.team1, g.team2])).catch(() => ({} as Record<string, string | null>));
+  const footballLabels = new Set(FOOTBALL_LEAGUES.map((l) => l.label));
+  const rows = GAME_CENTER_ITEMS.map((item) => {
+    const games = todayGames.filter((g) => g.league === item.filter || g.category === item.filter);
+    return { ...item, games, live: games.filter((g) => g.status === "jonli").length };
+  });
+  const football = rows.filter((r) => footballLabels.has(r.label));
+  const other = rows.filter((r) => !footballLabels.has(r.label));
 
-  return (
-    <div className="grid gap-8 lg:grid-cols-[1fr_280px]">
-      <div>
-        <header className="mb-6 border-b border-line pb-6">
-          <h1 className="text-3xl font-extrabold tracking-tight sm:text-4xl">O'yinlar markazi</h1>
-          <p className="mt-2 text-muted">{formatDate(date)}</p>
-        </header>
+  const totalToday = todayGames.length;
+  const totalLive = todayGames.filter((g) => g.status === "jonli").length;
 
-        <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
-          <div className="flex flex-wrap gap-2 border-b border-line">
-            {TABS.map((t) => {
-              const active = t.offset === activeOffset;
-              const href = t.offset === 0 ? "/oyinlar" : `/oyinlar?kun=${t.offset}`;
-              return (
-                <Link
-                  key={t.offset}
-                  href={href}
-                  aria-current={active ? "page" : undefined}
-                  className={`border-b-[3px] px-4 py-2.5 text-sm font-semibold ${
-                    active ? "border-hl text-ink" : "border-transparent text-muted hover:text-ink"
-                  }`}
-                >
-                  {t.label}
-                </Link>
-              );
-            })}
-            {isCustomDate && (
-              <span className="border-b-[3px] border-hl px-4 py-2.5 text-sm font-semibold text-ink">
-                {formatDate(date)}
+  function Card({ row }: { row: (typeof rows)[number] }) {
+    return (
+      <details className="group overflow-hidden rounded-xl border border-line bg-surface shadow-sm transition-shadow open:shadow-md hover:shadow-md">
+        <summary className="flex cursor-pointer list-none items-center gap-4 p-4 [&::-webkit-details-marker]:hidden">
+          <LeagueBadge short={row.short} color={row.color} size="lg" />
+          <span className="min-w-0 flex-1">
+            <span className="block truncate text-base font-extrabold tracking-tight">{row.label}</span>
+            <span className="mt-0.5 block truncate text-sm text-muted">
+              {row.sub} ·{" "}
+              {row.games.length > 0 ? `bugun ${plural(row.games.length)}` : "bugun o'yin yo'q"}
+            </span>
+          </span>
+          {row.live > 0 && (
+            <span className="flex shrink-0 items-center gap-1.5 rounded-full bg-[#C93B3B]/10 px-2.5 py-1 text-xs font-bold text-[#C93B3B]">
+              <span className="relative flex h-2 w-2" aria-hidden="true">
+                <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-[#C93B3B] opacity-60" />
+                <span className="relative inline-flex h-2 w-2 rounded-full bg-[#C93B3B]" />
               </span>
-            )}
-          </div>
+              {row.live} jonli
+            </span>
+          )}
+          {row.games.length > 0 && row.live === 0 && (
+            <span className="shrink-0 rounded-full bg-bg px-2.5 py-1 text-xs font-bold text-muted">{row.games.length}</span>
+          )}
+          <span className="shrink-0 text-muted transition-transform group-open:rotate-180" aria-hidden="true">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+              <path d="m6 9 6 6 6-6" />
+            </svg>
+          </span>
+        </summary>
 
-          <div className="flex items-center gap-2">
-            <Link
-              href={`/oyinlar?kun=${prevDate}`}
-              aria-label="Oldingi kun"
-              className="rounded border border-line bg-bg px-2.5 py-1.5 text-sm font-bold hover:bg-line"
-            >
-              ‹
-            </Link>
-            <GameDatePicker date={date} basePath="/oyinlar" />
-            <Link
-              href={`/oyinlar?kun=${nextDate}`}
-              aria-label="Keyingi kun"
-              className="rounded border border-line bg-bg px-2.5 py-1.5 text-sm font-bold hover:bg-line"
-            >
-              ›
-            </Link>
-          </div>
-        </div>
-
-        {sp.liga && (
-          <div className="mb-4 flex items-center gap-2 text-sm">
-            <span className="text-muted">Filtr:</span>
-            <span className="rounded-full bg-bg px-3 py-1 font-semibold">{sp.liga}</span>
-            <Link href={`/oyinlar?kun=${sp.kun ?? "0"}`} className="text-muted underline hover:text-ink">
-              tozalash
-            </Link>
-          </div>
-        )}
-
-        {games.length === 0 ? (
-          <p className="rounded border border-line bg-surface p-6 text-muted">
-            Bu kun uchun o'yinlar hali qo'shilmagan.
-          </p>
-        ) : (
-          <div className="space-y-8">
-            {categories.map((cat) => {
-              const catGames = games.filter((g) => g.category === cat.slug);
-              if (catGames.length === 0) return null;
-
-              // Futbolda bir nechta turnir bo'lishi mumkin - ular ostida kichik sarlavha bilan guruhlaymiz.
-              const groups: { league: string | null; items: typeof catGames }[] = catGames.some((g) => g.league)
-                ? Array.from(new Set(catGames.map((g) => g.league ?? "Boshqa"))).map((league) => ({
-                    league,
-                    items: catGames.filter((g) => (g.league ?? "Boshqa") === league),
-                  }))
-                : [{ league: null, items: catGames }];
-
+        <div className="border-t border-line bg-bg">
+          {row.games.length === 0 ? (
+            <p className="px-4 py-4 text-sm text-muted">Bugun bu musobaqa bo'yicha o'yin qo'shilmagan.</p>
+          ) : (
+            row.games.map((g: Game, j: number) => {
+              const hasScore = g.score1 !== null && g.score2 !== null;
               return (
-                <section key={cat.slug} aria-labelledby={`oyin-${cat.slug}`}>
-                  <h2 id={`oyin-${cat.slug}`} className="mb-3 flex items-center gap-3 text-xl font-extrabold tracking-tight">
-                    <span className="inline-block h-5 w-1.5 rounded-sm" style={{ backgroundColor: cat.color }} aria-hidden="true" />
-                    {cat.name}
-                  </h2>
-                  {groups.map((group) => (
-                    <details key={group.league ?? "all"} open className="mb-4 overflow-hidden rounded border border-line bg-surface last:mb-0">
-                      {group.league && (
-                        <summary className="flex cursor-pointer list-none items-center justify-between border-b border-line bg-bg px-4 py-2 text-xs font-bold uppercase tracking-wide text-muted [&::-webkit-details-marker]:hidden">
-                          <span>{group.league}</span>
-                          <span className="rounded-full bg-line px-2 py-0.5 text-[11px] font-bold normal-case tracking-normal text-ink">
-                            {group.items.length}
-                          </span>
-                        </summary>
-                      )}
-                      {group.items.map((g, i) => {
-                        const hasScore = g.score1 !== null && g.score2 !== null;
-                        return (
-                          <div
-                            key={g.id}
-                            className={`flex items-center gap-4 px-4 py-3.5 ${i > 0 ? "border-t border-line" : ""}`}
-                          >
-                            <div className="w-20 shrink-0 text-sm text-muted">
-                              {g.status === "jonli" ? (
-                                <span className="font-bold text-[#C93B3B]">● jonli</span>
-                              ) : (
-                                <span>{g.status === "tugadi" ? "Tugadi" : g.time || STATUS_LABEL[g.status]}</span>
-                              )}
-                            </div>
-                            <div className="flex flex-1 items-center justify-between gap-3 text-sm font-semibold sm:text-base">
-                              <span className="flex items-center justify-end gap-2 text-right sm:justify-start sm:text-left">
-                                <TeamLogo src={logos[g.team1] ?? null} />
-                                {g.team1}
-                              </span>
-                              <span className="shrink-0 tabular-nums text-muted">
-                                {hasScore ? `${g.score1} : ${g.score2}` : g.time || "—"}
-                              </span>
-                              <span className="flex items-center gap-2">
-                                {g.team2}
-                                <TeamLogo src={logos[g.team2] ?? null} />
-                              </span>
-                            </div>
-                          </div>
-                        );
-                      })}
-                    </details>
-                  ))}
-                </section>
+                <div
+                  key={g.id}
+                  className={`flex items-center gap-3 px-4 py-3 text-sm ${j > 0 ? "border-t border-line" : ""}`}
+                >
+                  <span className="w-14 shrink-0 text-xs text-muted">
+                    {g.status === "jonli" ? (
+                      <span className="font-bold text-[#C93B3B]">● jonli</span>
+                    ) : g.status === "tugadi" ? (
+                      "Tugadi"
+                    ) : (
+                      g.time || STATUS_LABEL[g.status]
+                    )}
+                  </span>
+                  <span className="flex min-w-0 flex-1 items-center gap-2 font-semibold">
+                    <TeamLogo src={logos[g.team1] ?? null} />
+                    <span className="truncate">{g.team1}</span>
+                  </span>
+                  <span className="shrink-0 rounded bg-surface px-2 py-0.5 text-center font-extrabold tabular-nums">
+                    {hasScore ? `${g.score1} : ${g.score2}` : g.time || "—"}
+                  </span>
+                  <span className="flex min-w-0 flex-1 items-center justify-end gap-2 text-right font-semibold">
+                    <span className="truncate">{g.team2}</span>
+                    <TeamLogo src={logos[g.team2] ?? null} />
+                  </span>
+                </div>
               );
-            })}
-          </div>
-        )}
-      </div>
-
-      <aside className="lg:sticky lg:top-4 lg:self-start">
-        <div className="rounded border border-line bg-surface p-4">
-          <div className="mb-3 flex items-center justify-between">
-            <h2 className="text-sm font-extrabold uppercase tracking-wide">Mashhur musobaqalar</h2>
-            {sp.liga && (
-              <Link href={`/oyinlar?kun=${sp.kun ?? "0"}`} className="text-xs font-semibold text-muted underline hover:text-ink">
-                Barcha
-              </Link>
-            )}
-          </div>
-          <ul className="space-y-1">
-            {GAME_CENTER_ITEMS.map((item) => {
-              const active = sp.liga === item.filter;
-              return (
-                <li key={item.filter}>
-                  <Link
-                    href={`/oyinlar?kun=${sp.kun ?? "0"}&liga=${encodeURIComponent(item.filter)}`}
-                    className={`flex items-center gap-2.5 rounded px-2.5 py-2 text-sm font-semibold ${
-                      active ? "bg-bg text-ink" : "text-muted hover:bg-bg hover:text-ink"
-                    }`}
-                  >
-                    <span aria-hidden="true">{item.icon}</span>
-                    {item.label}
-                  </Link>
-                </li>
-              );
-            })}
-          </ul>
+            })
+          )}
           <Link
-            href="/oyinlar/ligalar"
-            className="mt-3 flex items-center justify-center gap-1 rounded border border-line py-2 text-sm font-semibold text-muted hover:bg-bg hover:text-ink"
+            href={`/oyinlar?liga=${encodeURIComponent(row.filter)}`}
+            className="flex items-center justify-between border-t border-line px-4 py-3 text-sm font-semibold text-accent hover:bg-surface"
           >
-            Barcha ligalar →
+            O'yinlar markazida ko'rish
+            <span aria-hidden="true">→</span>
           </Link>
         </div>
-      </aside>
+      </details>
+    );
+  }
+
+  return (
+    <div>
+      <header className="mb-6 border-b border-line pb-6">
+        <h1 className="text-3xl font-extrabold tracking-tight sm:text-4xl">Ligalar</h1>
+        <p className="mt-2 max-w-2xl text-muted">
+          Maydon qamrab oladigan musobaqalar. Birini bosib, bugungi o'yinlarni ko'ring.
+        </p>
+        <div className="mt-4 flex flex-wrap gap-2 text-sm font-semibold">
+          <span className="rounded-full border border-line bg-surface px-3 py-1">Bugun: {plural(totalToday)}</span>
+          {totalLive > 0 && (
+            <span className="rounded-full bg-[#C93B3B]/10 px-3 py-1 text-[#C93B3B]">● {totalLive} ta jonli</span>
+          )}
+        </div>
+      </header>
+
+      <div className="mb-6">
+        <Link href="/oyinlar" className="inline-flex items-center gap-1 text-sm font-semibold text-muted hover:text-ink">
+          <span aria-hidden="true">←</span> O'yinlar markaziga qaytish
+        </Link>
+      </div>
+
+      <section aria-labelledby="futbol-ligalari" className="mb-10">
+        <h2 id="futbol-ligalari" className="mb-3 flex items-center gap-2 text-sm font-extrabold uppercase tracking-wide text-muted">
+          <span aria-hidden="true">⚽</span> Futbol
+        </h2>
+        <div className="grid items-start gap-3 md:grid-cols-2">
+          {football.map((row) => (
+            <Card key={row.filter} row={row} />
+          ))}
+        </div>
+      </section>
+
+      <section aria-labelledby="boshqa-sport">
+        <h2 id="boshqa-sport" className="mb-3 text-sm font-extrabold uppercase tracking-wide text-muted">
+          Boshqa sport turlari
+        </h2>
+        <div className="grid items-start gap-3 md:grid-cols-2">
+          {other.map((row) => (
+            <Card key={row.filter} row={row} />
+          ))}
+        </div>
+      </section>
     </div>
   );
 }
