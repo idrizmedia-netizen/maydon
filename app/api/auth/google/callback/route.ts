@@ -8,7 +8,7 @@ import {
   createSessionToken,
 } from "@/lib/auth";
 
-type GoogleIdToken = { email?: string; email_verified?: boolean };
+type GoogleIdToken = { email?: string; email_verified?: boolean; aud?: string; iss?: string; exp?: number };
 
 function fail(req: NextRequest, reason: string) {
   const res = NextResponse.redirect(new URL(`/admin/login?xato=${reason}`, req.url));
@@ -64,6 +64,11 @@ export async function GET(req: NextRequest) {
   } catch {
     return fail(req, "google_token");
   }
+
+  // Qo'shimcha tekshiruvlar: token aynan bizning ilova uchun, Google tomonidan berilgan va muddati tugamagan.
+  const issOk = payload.iss === "https://accounts.google.com" || payload.iss === "accounts.google.com";
+  const expOk = typeof payload.exp === "number" && payload.exp * 1000 > Date.now();
+  if (payload.aud !== clientId || !issOk || !expOk) return fail(req, "google_token");
 
   const email = (payload.email ?? "").trim().toLowerCase();
   if (!email || payload.email_verified === false || email !== adminGoogleEmail()) {
