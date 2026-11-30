@@ -6,6 +6,7 @@ import { dateTashkent, formatDate } from "@/lib/format";
 import { addGameAction, deleteGameAction, syncBoxingAction, syncLeagueAction, syncMmaAction, syncTennisAction, updateGameAction } from "./actions";
 import { getTeamLogos } from "@/lib/team-logo";
 import { FOOTBALL_LEAGUES } from "@/lib/sports-api";
+import { kvMode } from "@/lib/kv";
 
 const SYNC_REASON_LABEL: Record<string, string> = {
   no_key: "API kaliti sozlanmagan. Vercel → Settings → Environment Variables'ga qo'shing va qayta deploy qiling.",
@@ -26,17 +27,7 @@ const inputCls = "w-full rounded border border-line bg-surface px-2.5 py-2 text-
 const selectCls = inputCls;
 const labelCls = "mb-1 block text-xs font-semibold text-muted";
 
-export const metadata: Metadata = {
-  title: "O'yinlar markazi",
-  description: "Bugungi va yaqin kunlardagi sport o'yinlari, natijalar va jadval.",
-  alternates: { canonical: "/oyinlar" },
-  openGraph: {
-    type: "website",
-    title: "O'yinlar markazi",
-    description: "Bugungi va yaqin kunlardagi sport o'yinlari, natijalar va jadval.",
-    url: "/oyinlar",
-  },
-};
+export const metadata: Metadata = { title: "O'yinlarni boshqarish" };
 export const dynamic = "force-dynamic";
 
 const STATUS_LABEL: Record<string, string> = {
@@ -69,6 +60,34 @@ export default async function GameCenterPage({ searchParams }: Props) {
   const games = await getGames(date);
   const logos = await getTeamLogos(games.flatMap((g) => [g.team1, g.team2])).catch(() => ({} as Record<string, string | null>));
 
+  const dbMode = kvMode();
+  const sources = [
+    {
+      name: "football-data.org",
+      covers: "Premier Liga, La Liga, Seriya A, Bundesliga, Ligue 1, Chempionlar Ligasi",
+      ok: Boolean(process.env.FOOTBALL_DATA_TOKEN),
+      status: process.env.FOOTBALL_DATA_TOKEN ? "ulangan" : "FOOTBALL_DATA_TOKEN yo'q",
+    },
+    {
+      name: "TheSportsDB",
+      covers: "O'zbekiston Superligasi, Yevropa Ligasi, tennis, boks, jamoa logotiplari",
+      ok: true,
+      status: process.env.THESPORTSDB_KEY ? "shaxsiy kalit bilan" : "ochiq test kaliti bilan (limit past)",
+    },
+    {
+      name: "API-Sports (MMA)",
+      covers: "MMA janglari",
+      ok: Boolean(process.env.API_SPORTS_KEY),
+      status: process.env.API_SPORTS_KEY ? "ulangan" : "API_SPORTS_KEY yo'q",
+    },
+    {
+      name: "Upstash Redis",
+      covers: "Maqolalar, izohlar, foydalanuvchilar va saqlangan o'yinlar ombori",
+      ok: dbMode === "redis",
+      status: dbMode === "redis" ? "ulangan" : dbMode === "file" ? "lokal fayl rejimi" : "ulanmagan",
+    },
+  ];
+
   const syncLeagueLabel = sp.league ? LEAGUE_LABELS[sp.league] ?? sp.league : null;
 
   return (
@@ -77,6 +96,27 @@ export default async function GameCenterPage({ searchParams }: Props) {
         <h1 className="text-3xl font-extrabold tracking-tight sm:text-4xl">O'yinlar markazi</h1>
         <p className="mt-2 text-muted">{formatDate(date)}</p>
       </header>
+
+      <section aria-labelledby="manbalar" className="mb-8 rounded border border-line bg-surface p-4">
+        <h2 id="manbalar" className="mb-3 text-sm font-extrabold uppercase tracking-wide text-muted">
+          O'yin ma'lumotlari manbalari
+        </h2>
+        <ul className="space-y-2 text-sm">
+          {sources.map((src) => (
+            <li key={src.name} className="flex flex-wrap items-start gap-x-3 gap-y-1">
+              <span
+                className={`mt-0.5 inline-block h-2.5 w-2.5 shrink-0 rounded-full ${src.ok ? "bg-[#1B8A4B]" : "bg-[#C93B3B]"}`}
+                aria-hidden="true"
+              />
+              <span className="min-w-[11rem] font-bold">{src.name}</span>
+              <span className="flex-1 text-muted">
+                {src.covers}
+                <span className={`ml-2 font-semibold ${src.ok ? "text-[#1B8A4B]" : "text-[#C93B3B]"}`}>{src.status}</span>
+              </span>
+            </li>
+          ))}
+        </ul>
+      </section>
 
       <div className="mb-8 flex gap-2 border-b border-line">
         {TABS.map((t) => {
