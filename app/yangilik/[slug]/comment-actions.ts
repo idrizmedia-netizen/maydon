@@ -7,6 +7,7 @@ import { SESSION_COOKIE, verifySession } from "@/lib/auth";
 import { USER_SESSION_COOKIE, verifyUserSession } from "@/lib/user-auth";
 import { getUserById } from "@/lib/users";
 import { addComment, deleteComment, getComments } from "@/lib/comments";
+import { allow } from "@/lib/rate-limit";
 
 export async function addCommentAction(formData: FormData) {
   const slug = String(formData.get("slug") ?? "");
@@ -17,6 +18,9 @@ export async function addCommentAction(formData: FormData) {
   if (!userId) redirect("/kirish");
   const user = await getUserById(userId);
   if (!user) redirect("/kirish");
+
+  // Spamga qarshi: bir foydalanuvchi 10 daqiqada 5 tadan ko'p fikr yoza olmaydi.
+  if (!(await allow("comment", user.id, 5, 600))) return;
 
   await addComment(slug, { userId: user.id, nickname: user.nickname, avatar: user.avatar, text });
   revalidatePath(`/yangilik/${slug}`);

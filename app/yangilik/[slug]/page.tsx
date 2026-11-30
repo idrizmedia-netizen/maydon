@@ -9,6 +9,7 @@ import { getAllArticles, getArticle, getRelated, incrementViews } from "@/lib/ar
 import { formatDate, formatViews } from "@/lib/format";
 import { getCategory, siteConfig } from "@/lib/config";
 import { toEmbedUrl } from "@/lib/video";
+import { visitorId } from "@/lib/rate-limit";
 
 type Props = { params: Promise<{ slug: string }> };
 
@@ -43,8 +44,11 @@ export default async function ArticlePage({ params }: Props) {
   const article = await getArticle(slug);
   if (!article) notFound();
 
-  // O'quvchi sonini oshiramiz (sahifa ko'rsatilishini kutmaydi, xato bo'lsa jim o'tadi)
-  incrementViews(slug).catch(() => {});
+  // O'quvchi sonini oshiramiz: bir tashrifchi 30 daqiqada bir marta, botlar sanalmaydi.
+  // (sahifa ko'rsatilishini kutmaydi, xato bo'lsa jim o'tadi)
+  visitorId()
+    .then((v) => incrementViews(slug, v))
+    .catch(() => {});
 
   const cat = getCategory(article.category);
   const related = await getRelated(article, 3);
