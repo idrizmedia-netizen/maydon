@@ -46,8 +46,7 @@ export default async function CategoryPage({ params }: Props) {
 
       {items.length === 0 ? (
         <p className="rounded border border-line bg-surface p-6 text-muted">
-          Bu kategoriyada hali maqola yo'q. <code>content/articles</code> papkasiga{" "}
-          <code>category: {cat.slug}</code> bilan yangi fayl qo'shing.
+          Bu kategoriyada hali maqola yo'q. Admin paneldan shu bo'limga maqola qo'shing.
         </p>
       ) : (
         <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
