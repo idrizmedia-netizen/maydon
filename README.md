@@ -13,7 +13,7 @@ npm run dev
 
 - Sayt: `http://localhost:3000`
 - Admin panel: `http://localhost:3000/admin`
-- Kirish faqat Google orqali (bo'lim 8'ga qarang) - kompyuterda sinash uchun ham
+- Kirish faqat Google orqali (7-bo'limga qarang) - kompyuterda sinash uchun ham
   GOOGLE_CLIENT_ID/SECRET kerak bo'ladi.
 
 Kompyuterda baza sozlash shart emas: maqolalar `.data/store.json` fayliga saqlanadi (bu fayl GitHub'ga yuklanmaydi).
@@ -31,10 +31,15 @@ app/                      sahifalar
 components/               header, kartochkalar, admin formalari
   admin/                  admin formasi va rasm yuklagich
 lib/config.ts             sayt nomi va sport bo'limlari
-lib/kv.ts                 ma'lumotlar ombori (Upstash Redis yoki lokal fayl)
+lib/kv.ts                 ma'lumotlar ombori (Upstash Redis yoki lokal fayl), atomik amallar
+lib/rate-limit.ts         tezlik cheklovi (kirish, ro'yxatdan o'tish, fikr, rasm yuklash)
+lib/games.ts              o'yinlar (kun bo'yicha)
+lib/football-data.ts      football-data.org'dan futbol o'yinlari
+lib/thesportsdb.ts        TheSportsDB'dan Superliga, Yevropa Ligasi, tennis, boks
+lib/sports-api.ts         ligalar ro'yxati va API-Sports (MMA)
 lib/auth.ts               admin kirish tizimi
 lib/seed.ts               7 ta namuna maqola
-middleware.ts             /admin ni parol bilan himoyalaydi
+middleware.ts             /admin ni Google orqali kirgan adminga cheklaydi
 public/sw.js              service worker (ilova va oflayn rejim)
 public/offline.html       internet yo'qligida ko'rsatiladigan sahifa
 public/icons/             ilova ikonkalari
@@ -127,6 +132,30 @@ PWA faqat HTTPS'da ishlaydi. Vercel manzili avtomatik HTTPS.
 - `public/brand/`: logotiplar (oq va qora matnli PNG, belgi SVG)
 
 Nomni o'zgartirmoqchi bo'lsangiz: `lib/config.ts` (`name`) va logotip rasmlari.
+
+## 10. O'yinlar uchun tashqi manbalar
+
+O'yinlar admin paneldagi **Bugungi o'yinlar** sahifasidan qo'lda kiritiladi yoki "Avtomatik yuklash" tugmalari bilan
+tashqi API'lardan olinadi. API'lar faqat admin tugmani bosganda chaqiriladi, tashrifchi sahifani ochganda emas
+(tashrifchi faqat o'z bazangizdagi tayyor ma'lumotni ko'radi). Qaysi manba ulanganini admin sahifasining yuqorisida ko'rasiz.
+
+| Manba | Nimani beradi | Env o'zgaruvchi | Narx |
+|---|---|---|---|
+| [football-data.org](https://www.football-data.org/client/register) | Premier Liga, La Liga, Seriya A, Bundesliga, Ligue 1, Chempionlar Ligasi | `FOOTBALL_DATA_TOKEN` | bepul (10 so'rov/daqiqa) |
+| [TheSportsDB](https://www.thesportsdb.com) | O'zbekiston Superligasi, Yevropa Ligasi, tennis, boks, jamoa logotiplari | `THESPORTSDB_KEY` (ixtiyoriy, bo'lmasa ochiq test kaliti) | bepul |
+| [API-Sports](https://dashboard.api-football.com) (MMA) | MMA janglari | `API_SPORTS_KEY` | bepul reja bor, MMA uchun alohida faollashtiriladi |
+
+## 11. Eski ma'lumotlarni ko'chirish
+
+Izohlar, o'yinlar va maqolalar indeksi endi atomik (Redis hash/set) formatda saqlanadi. Eski yozuvlar sahifalar
+ochilganda o'zi ko'chadi. Hammasini birdaniga ko'chirish uchun admin paneldagi **Ma'lumotlarni yangilash**
+sahifasidagi tugmani bir marta bosing.
+
+## 12. Xavfsizlik
+
+- Kirish, ro'yxatdan o'tish, fikr yozish va rasm yuklash tezlik bilan cheklangan (baza ulangan bo'lsa).
+- Avatar sifatida faqat foydalanuvchining o'zi yuklagan rasmni qo'yish mumkin.
+- Ko'rishlar soni: bir tashrifchi bir maqolani 30 daqiqada bir marta sanaydi, botlar sanalmaydi.
 
 ## Muammolar
 
