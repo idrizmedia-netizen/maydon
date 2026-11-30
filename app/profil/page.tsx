@@ -6,7 +6,7 @@ import { adminGoogleEmail } from "@/lib/auth";
 import { USER_SESSION_COOKIE, verifyUserSession } from "@/lib/user-auth";
 import { getUserById } from "@/lib/users";
 import { getUserComments } from "@/lib/comments";
-import { getStoredArticle } from "@/lib/articles";
+import { getStoredMeta } from "@/lib/articles";
 import ProfileForm from "@/components/ProfileForm";
 import PasswordForm from "@/components/PasswordForm";
 import MyComments from "@/components/MyComments";
@@ -23,7 +23,7 @@ export default async function ProfilePage() {
   const rawComments = await getUserComments(userId);
   const myComments = await Promise.all(
     rawComments.map(async (c) => {
-      const article = await getStoredArticle(c.slug).catch(() => null);
+      const article = await getStoredMeta(c.slug).catch(() => null);
       return { ...c, title: article?.title ?? "O'chirilgan maqola" };
     })
   );
