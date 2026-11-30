@@ -7,6 +7,8 @@ export function toEmbedUrl(url: string): string | null {
 
   try {
     const parsed = new URL(u);
+    // Faqat https: javascript:, data: va shunga o'xshash manzillar iframe'ga berilmaydi.
+    if (parsed.protocol !== "https:") return null;
     const host = parsed.hostname.replace(/^www\./, "");
 
     // youtube.com/watch?v=... yoki youtu.be/...
@@ -30,7 +32,7 @@ export function toEmbedUrl(url: string): string | null {
       if (id && /^\d+$/.test(id)) return `https://player.vimeo.com/video/${id}`;
     }
 
-    // Boshqa manzillar - o'zini qaytaramiz, ko'p provayderlar to'g'ridan-to'g'ri iframe'ga chiqadi
+    // Boshqa https manzillar - o'zini qaytaramiz, ko'p provayderlar to'g'ridan-to'g'ri iframe'ga chiqadi
     return u;
   } catch {
     return null;

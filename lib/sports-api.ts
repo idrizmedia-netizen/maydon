@@ -63,33 +63,35 @@ export type LeagueDef = {
   key: LeagueKey;
   label: string;
   source: LeagueSource;
-  flag: string; // bayroq/belgi emoji - ligalar ro'yxati sahifasida ko'rsatish uchun
+  short: string; // belgi ichidagi qisqa yozuv (UZ, PL, ...) - bayroq emoji Windows'da chiqmagani uchun
+  color: string; // belgi foni (liga rangi)
+  sub: string; // ligalar sahifasidagi kichik yozuv (davlat/hudud)
   footballDataCode?: string; // football-data.org musobaqa kodi (source: "football-data")
   theSportsDbMatch?: RegExp; // TheSportsDB'dagi strLeague nomiga moslashtirish uchun (source: "thesportsdb")
 };
 
 export const FOOTBALL_LEAGUES: LeagueDef[] = [
-  { key: "uzbekistan", label: "O'zbekiston Superligasi", source: "thesportsdb", flag: "🇺🇿", theSportsDbMatch: /uzbekistan/i },
-  { key: "premier-league", label: "Angliya - Premier Liga", source: "football-data", flag: "🏴", footballDataCode: "PL" },
-  { key: "la-liga", label: "Ispaniya - La Liga", source: "football-data", flag: "🇪🇸", footballDataCode: "PD" },
-  { key: "serie-a", label: "Italiya - Seriya A", source: "football-data", flag: "🇮🇹", footballDataCode: "SA" },
-  { key: "bundesliga", label: "Germaniya - Bundesliga", source: "football-data", flag: "🇩🇪", footballDataCode: "BL1" },
-  { key: "ligue-1", label: "Fransiya - Ligue 1", source: "football-data", flag: "🇫🇷", footballDataCode: "FL1" },
-  { key: "champions-league", label: "UEFA Chempionlar Ligasi", source: "football-data", flag: "🏆", footballDataCode: "CL" },
-  { key: "europa-league", label: "UEFA Yevropa Ligasi", source: "thesportsdb", flag: "🏆", theSportsDbMatch: /europa league/i },
+  { key: "uzbekistan", label: "O'zbekiston Superligasi", source: "thesportsdb", short: "UZ", color: "#0F8FB8", sub: "O'zbekiston", theSportsDbMatch: /uzbekistan/i },
+  { key: "premier-league", label: "Angliya - Premier Liga", source: "football-data", short: "PL", color: "#4B1D7A", sub: "Angliya", footballDataCode: "PL" },
+  { key: "la-liga", label: "Ispaniya - La Liga", source: "football-data", short: "LL", color: "#D9501E", sub: "Ispaniya", footballDataCode: "PD" },
+  { key: "serie-a", label: "Italiya - Seriya A", source: "football-data", short: "SA", color: "#0A6FB8", sub: "Italiya", footballDataCode: "SA" },
+  { key: "bundesliga", label: "Germaniya - Bundesliga", source: "football-data", short: "BL", color: "#C8102E", sub: "Germaniya", footballDataCode: "BL1" },
+  { key: "ligue-1", label: "Fransiya - Ligue 1", source: "football-data", short: "L1", color: "#1F3A8A", sub: "Fransiya", footballDataCode: "FL1" },
+  { key: "champions-league", label: "UEFA Chempionlar Ligasi", source: "football-data", short: "UCL", color: "#0B1F5C", sub: "Yevropa", footballDataCode: "CL" },
+  { key: "europa-league", label: "UEFA Yevropa Ligasi", source: "thesportsdb", short: "UEL", color: "#E8771A", sub: "Yevropa", theSportsDbMatch: /europa league/i },
 ];
 
 // O'yinlar markazidagi sidebar va "Ligalar" sahifasi uchun umumiy ro'yxat: futbol
 // ligalari + liga tushunchasi bo'lmagan sport turlari (MMA/Tennis/Boks).
 // `filter` - /oyinlar?liga=... filtrida ishlatiladigan qiymat (futbolda `league`
 // maydoniga, boshqalarida `category`ga mos keladi).
-export type GameCenterItem = { label: string; filter: string; icon: string };
+export type GameCenterItem = { label: string; filter: string; short: string; color: string; sub: string };
 
 export const GAME_CENTER_ITEMS: GameCenterItem[] = [
-  ...FOOTBALL_LEAGUES.map((l) => ({ label: l.label, filter: l.label, icon: l.flag })),
-  { label: "MMA", filter: "mma", icon: "🥋" },
-  { label: "Tennis", filter: "tennis", icon: "🎾" },
-  { label: "Boks", filter: "boks", icon: "🥊" },
+  ...FOOTBALL_LEAGUES.map((l) => ({ label: l.label, filter: l.label, short: l.short, color: l.color, sub: l.sub })),
+  { label: "MMA", filter: "mma", short: "🥋", color: "#6D3FC9", sub: "Jang kechalari" },
+  { label: "Tennis", filter: "tennis", short: "🎾", color: "#A16207", sub: "ATP va WTA" },
+  { label: "Boks", filter: "boks", short: "🥊", color: "#C93B3B", sub: "Professional boks" },
 ];
 
 /* ---------- MMA: API-Sports ---------- */

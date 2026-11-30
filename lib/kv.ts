@@ -2,6 +2,13 @@
 //  - Vercel'da: Upstash Redis (KV_REST_API_URL va KV_REST_API_TOKEN o'zgaruvchilari orqali)
 //  - Kompyuterda (npm run dev): oddiy fayl .data/store.json (hech narsa sozlash shart emas)
 //  - Vercel'da baza ulanmagan bo'lsa: faqat o'qish (yozish xato beradi)
+//
+// Oddiy kalit-qiymat (get/set) dan tashqari bu yerda ATOMIK amallar ham bor:
+//  - hash (kvHset/kvHdel/kvHgetall): izohlar, o'yinlar kabi ro'yxatlar uchun - ikki kishi bir vaqtda
+//    yozsa ham birining o'zgarishi yo'qolmaydi (avval butun ro'yxat JSON sifatida qayta yozilar edi);
+//  - set (kvSadd/kvSrem/kvSmembers): maqolalar indeksi uchun;
+//  - kvSetNx: "faqat yo'q bo'lsa yoz" (email band qilish uchun);
+//  - kvIncrEx: muddatli hisoblagich (rate limit va ko'rishlarni takrorlanmasligi uchun).
 
 import { promises as fs } from "node:fs";
 import path from "node:path";
@@ -56,7 +63,8 @@ async function redisMget(keys: string[], opts?: ReadOpts): Promise<(string | nul
   return out;
 }
 
-async function redisCmd(args: string[]): Promise<void> {
+// Bitta buyruq: natijasini qaytaradi.
+async function redisExec(args: (string | number)[]): Promise<unknown> {
   const cfg = redisConfig()!;
   const res = await fetch(cfg.url, {
     method: "POST",
@@ -64,7 +72,32 @@ async function redisCmd(args: string[]): Promise<void> {
     body: JSON.stringify(args),
     cache: "no-store",
   });
-  if (!res.ok) throw new Error(`KV yozish xatosi: ${res.status}`);
+  if (!res.ok) throw new Error(`KV buyruq xatosi: ${res.status}`);
+  const json = (await res.json()) as { result?: unknown; error?: string };
+  if (json.error) throw new Error(`KV buyruq xatosi: ${json.error}`);
+  return json.result;
+}
+
+// Bir nechta buyruq bitta so'rovda (pipeline). Har birining natijasi tartib bilan qaytadi.
+async function redisPipeline(cmds: (string | number)[][]): Promise<unknown[]> {
+  if (cmds.length === 0) return [];
+  const cfg = redisConfig()!;
+  const out: unknown[] = [];
+  for (let i = 0; i < cmds.length; i += 100) {
+    const res = await fetch(`${cfg.url}/pipeline`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${cfg.token}`, "Content-Type": "application/json" },
+      body: JSON.stringify(cmds.slice(i, i + 100)),
+      cache: "no-store",
+    });
+    if (!res.ok) throw new Error(`KV pipeline xatosi: ${res.status}`);
+    const json = (await res.json()) as { result?: unknown; error?: string }[];
+    for (const item of json) {
+      if (item.error) throw new Error(`KV pipeline xatosi: ${item.error}`);
+      out.push(item.result);
+    }
+  }
+  return out;
 }
 
 /* ---------- Fayl (faqat lokal) ---------- */
@@ -84,7 +117,20 @@ async function writeFileStore(data: Record<string, string>) {
   await fs.writeFile(FILE, JSON.stringify(data));
 }
 
-/* ---------- Umumiy interfeys ---------- */
+// Lokal rejimda bir vaqtda yozuvlar bir-birini buzmasligi uchun oddiy navbat.
+let fileQueue: Promise<unknown> = Promise.resolve();
+function fileTx<T>(fn: (data: Record<string, string>) => T | Promise<T>, write = true): Promise<T> {
+  const run = fileQueue.then(async () => {
+    const data = await readFileStore();
+    const result = await fn(data);
+    if (write) await writeFileStore(data);
+    return result;
+  });
+  fileQueue = run.catch(() => {});
+  return run;
+}
+
+/* ---------- Umumiy interfeys: oddiy kalit-qiymat ---------- */
 
 export async function kvGet(key: string, opts?: ReadOpts): Promise<string | null> {
   const mode = kvMode();
@@ -106,23 +152,35 @@ export async function kvMget(keys: string[], opts?: ReadOpts): Promise<(string |
 
 export async function kvSet(key: string, value: string): Promise<void> {
   const mode = kvMode();
-  if (mode === "redis") return redisCmd(["SET", key, value]);
+  if (mode === "redis") {
+    await redisExec(["SET", key, value]);
+    return;
+  }
+  if (mode === "file") return fileTx((data) => void (data[key] = value));
+  throw new Error(NOT_CONFIGURED);
+}
+
+// Faqat kalit hali yo'q bo'lsa yozadi. Yozilgan bo'lsa true, band bo'lsa false.
+export async function kvSetNx(key: string, value: string): Promise<boolean> {
+  const mode = kvMode();
+  if (mode === "redis") return (await redisExec(["SET", key, value, "NX"])) === "OK";
   if (mode === "file") {
-    const data = await readFileStore();
-    data[key] = value;
-    return writeFileStore(data);
+    return fileTx((data) => {
+      if (key in data) return false;
+      data[key] = value;
+      return true;
+    });
   }
   throw new Error(NOT_CONFIGURED);
 }
 
 export async function kvDel(key: string): Promise<void> {
   const mode = kvMode();
-  if (mode === "redis") return redisCmd(["DEL", key]);
-  if (mode === "file") {
-    const data = await readFileStore();
-    delete data[key];
-    return writeFileStore(data);
+  if (mode === "redis") {
+    await redisExec(["DEL", key]);
+    return;
   }
+  if (mode === "file") return fileTx((data) => void delete data[key]);
   throw new Error(NOT_CONFIGURED);
 }
 
@@ -142,11 +200,215 @@ export async function kvIncr(key: string): Promise<number> {
     return json.result ?? 0;
   }
   if (mode === "file") {
-    const data = await readFileStore();
-    const next = (Number(data[key]) || 0) + 1;
-    data[key] = String(next);
-    await writeFileStore(data);
-    return next;
+    return fileTx((data) => {
+      const next = (Number(data[key]) || 0) + 1;
+      data[key] = String(next);
+      return next;
+    });
   }
   return 0;
+}
+
+// Muddatli hisoblagich: birinchi chaqiruvda kalit `ttlSec` soniyaga yaratiladi, keyingilarida
+// faqat son oshadi (muddat yangilanmaydi). Yangi sonni qaytaradi. Baza ulanmagan bo'lsa 0
+// qaytaradi (cheklov qo'llanmaydi) - sayt baza bo'lmasa ham ishlashi uchun.
+export async function kvIncrEx(key: string, ttlSec: number): Promise<number> {
+  const mode = kvMode();
+  if (mode === "redis") {
+    // SET ... NX EX kalitni muddat bilan yaratadi (yo'q bo'lsa), INCR esa muddatni saqlab qoladi.
+    const r = await redisPipeline([
+      ["SET", key, "0", "EX", ttlSec, "NX"],
+      ["INCR", key],
+    ]);
+    return Number(r[1]) || 0;
+  }
+  if (mode === "file") {
+    return fileTx((data) => {
+      let rec: { n: number; exp: number } = { n: 0, exp: 0 };
+      try {
+        rec = JSON.parse(data[key] ?? "") as { n: number; exp: number };
+      } catch {
+        /* yangi yozuv */
+      }
+      if (!rec.exp || rec.exp < Date.now()) rec = { n: 0, exp: Date.now() + ttlSec * 1000 };
+      rec.n += 1;
+      data[key] = JSON.stringify(rec);
+      return rec.n;
+    });
+  }
+  return 0;
+}
+
+/* ---------- Hash: ro'yxatlar uchun atomik yozuvlar ---------- */
+// Fayl rejimida hash JSON obyekt sifatida shu store.json ichida turadi.
+
+function parseObj(raw: string | undefined): Record<string, string> {
+  if (!raw) return {};
+  try {
+    const o = JSON.parse(raw) as unknown;
+    return o && typeof o === "object" && !Array.isArray(o) ? (o as Record<string, string>) : {};
+  } catch {
+    return {};
+  }
+}
+
+export async function kvHgetall(key: string): Promise<Record<string, string>> {
+  const mode = kvMode();
+  if (mode === "redis") {
+    const r = (await redisExec(["HGETALL", key])) as string[] | Record<string, string> | null;
+    if (!r) return {};
+    if (Array.isArray(r)) {
+      const out: Record<string, string> = {};
+      for (let i = 0; i + 1 < r.length; i += 2) out[r[i]] = r[i + 1];
+      return out;
+    }
+    return r;
+  }
+  if (mode === "file") return parseObj((await readFileStore())[key]);
+  return {};
+}
+
+export async function kvHget(key: string, field: string): Promise<string | null> {
+  const mode = kvMode();
+  if (mode === "redis") return ((await redisExec(["HGET", key, field])) as string | null) ?? null;
+  if (mode === "file") return parseObj((await readFileStore())[key])[field] ?? null;
+  return null;
+}
+
+export async function kvHset(key: string, field: string, value: string): Promise<void> {
+  const mode = kvMode();
+  if (mode === "redis") {
+    await redisExec(["HSET", key, field, value]);
+    return;
+  }
+  if (mode === "file") {
+    return fileTx((data) => {
+      const o = parseObj(data[key]);
+      o[field] = value;
+      data[key] = JSON.stringify(o);
+    });
+  }
+  throw new Error(NOT_CONFIGURED);
+}
+
+export async function kvHsetMany(key: string, entries: Record<string, string>): Promise<void> {
+  const fields = Object.keys(entries);
+  if (fields.length === 0) return;
+  const mode = kvMode();
+  if (mode === "redis") {
+    await redisExec(["HSET", key, ...fields.flatMap((f) => [f, entries[f]])]);
+    return;
+  }
+  if (mode === "file") {
+    return fileTx((data) => {
+      data[key] = JSON.stringify({ ...parseObj(data[key]), ...entries });
+    });
+  }
+  throw new Error(NOT_CONFIGURED);
+}
+
+export async function kvHdel(key: string, field: string): Promise<void> {
+  const mode = kvMode();
+  if (mode === "redis") {
+    await redisExec(["HDEL", key, field]);
+    return;
+  }
+  if (mode === "file") {
+    return fileTx((data) => {
+      const o = parseObj(data[key]);
+      delete o[field];
+      data[key] = JSON.stringify(o);
+    });
+  }
+  throw new Error(NOT_CONFIGURED);
+}
+
+// Bir nechta hash'ning o'lchamini bitta so'rovda oladi (izohlar soni uchun).
+export async function kvHlenMany(keys: string[]): Promise<number[]> {
+  if (keys.length === 0) return [];
+  const mode = kvMode();
+  if (mode === "redis") {
+    const r = await redisPipeline(keys.map((k) => ["HLEN", k]));
+    return r.map((n) => Number(n) || 0);
+  }
+  if (mode === "file") {
+    const data = await readFileStore();
+    return keys.map((k) => Object.keys(parseObj(data[k])).length);
+  }
+  return keys.map(() => 0);
+}
+
+/* ---------- Set: maqolalar indeksi uchun ---------- */
+
+export async function kvSmembers(key: string): Promise<string[]> {
+  const mode = kvMode();
+  if (mode === "redis") return ((await redisExec(["SMEMBERS", key])) as string[] | null) ?? [];
+  if (mode === "file") {
+    try {
+      const arr = JSON.parse((await readFileStore())[key] ?? "[]") as unknown;
+      return Array.isArray(arr) ? (arr as string[]) : [];
+    } catch {
+      return [];
+    }
+  }
+  return [];
+}
+
+export async function kvSadd(key: string, members: string[]): Promise<void> {
+  if (members.length === 0) return;
+  const mode = kvMode();
+  if (mode === "redis") {
+    await redisExec(["SADD", key, ...members]);
+    return;
+  }
+  if (mode === "file") {
+    return fileTx((data) => {
+      let arr: string[] = [];
+      try {
+        arr = JSON.parse(data[key] ?? "[]") as string[];
+      } catch {}
+      data[key] = JSON.stringify(Array.from(new Set([...arr, ...members])));
+    });
+  }
+  throw new Error(NOT_CONFIGURED);
+}
+
+export async function kvSrem(key: string, member: string): Promise<void> {
+  const mode = kvMode();
+  if (mode === "redis") {
+    await redisExec(["SREM", key, member]);
+    return;
+  }
+  if (mode === "file") {
+    return fileTx((data) => {
+      let arr: string[] = [];
+      try {
+        arr = JSON.parse(data[key] ?? "[]") as string[];
+      } catch {}
+      data[key] = JSON.stringify(arr.filter((m) => m !== member));
+    });
+  }
+  throw new Error(NOT_CONFIGURED);
+}
+
+/* ---------- Eski formatdan ko'chirish ---------- */
+
+// Kalitlarni naqsh bo'yicha topadi (faqat bir martalik ko'chirish uchun).
+export async function kvScan(pattern: string): Promise<string[]> {
+  const mode = kvMode();
+  if (mode === "redis") {
+    const out: string[] = [];
+    let cursor = "0";
+    do {
+      const r = (await redisExec(["SCAN", cursor, "MATCH", pattern, "COUNT", 200])) as [string, string[]];
+      cursor = String(r[0]);
+      out.push(...(r[1] ?? []));
+    } while (cursor !== "0");
+    return Array.from(new Set(out));
+  }
+  if (mode === "file") {
+    const re = new RegExp("^" + pattern.replace(/[.+^${}()|[\]\\]/g, "\\$&").replace(/\*/g, ".*") + "$");
+    return Object.keys(await readFileStore()).filter((k) => re.test(k));
+  }
+  return [];
 }

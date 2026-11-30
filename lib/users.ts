@@ -1,6 +1,6 @@
 // Oddiy foydalanuvchilar (ro'yxatdan o'tib fikr yozadiganlar). Admin (Google) bilan aloqasi yo'q.
 
-import { kvGet, kvSet } from "./kv";
+import { kvDel, kvGet, kvSet, kvSetNx } from "./kv";
 
 export type StoredUser = {
   id: string;
@@ -71,10 +71,17 @@ export async function getUserByEmail(email: string): Promise<StoredUser | null> 
 }
 
 export async function createUser(email: string, password: string, nickname: string): Promise<StoredUser> {
-  const existing = await getUserByEmail(email);
-  if (existing) throw new Error("EMAIL_BAND");
-
   const id = crypto.randomUUID().replace(/-/g, "").slice(0, 16);
+  const normalized = email.trim().toLowerCase();
+
+  // Email'ni atomik band qilamiz: ikki kishi bir vaqtda bir email bilan ro'yxatdan o'tolmaydi.
+  if (!(await kvSetNx(emailKey(normalized), id))) {
+    const owner = await getUserByEmail(normalized);
+    if (owner) throw new Error("EMAIL_BAND");
+    // Oldingi urinish yarim yo'lda to'xtagan (email band, foydalanuvchi yo'q): qayta band qilamiz.
+    await kvDel(emailKey(normalized));
+    if (!(await kvSetNx(emailKey(normalized), id))) throw new Error("EMAIL_BAND");
+  }
   const { hash, salt } = await hashPassword(password);
   const user: StoredUser = {
     id,
@@ -86,7 +93,6 @@ export async function createUser(email: string, password: string, nickname: stri
     createdAt: Date.now(),
   };
   await kvSet(userKey(id), JSON.stringify(user));
-  await kvSet(emailKey(user.email), id);
   return user;
 }
 

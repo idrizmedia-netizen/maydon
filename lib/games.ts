@@ -1,6 +1,8 @@
-// "Bugungi o'yinlar" - admin qo'lda kiritadigan o'yin natijalari. Har kun uchun alohida ro'yxat.
+// "Bugungi o'yinlar" - admin qo'lda kiritadigan yoki API'dan yuklanadigan o'yinlar. Har kun uchun alohida.
+// Saqlash: kun uchun hash (`games:h:<sana>`: o'yin id -> JSON). Eski format (`games:<sana>`,
+// butun ro'yxat bitta JSON) birinchi o'qishda avtomatik ko'chiriladi.
 
-import { kvGet, kvSet } from "./kv";
+import { kvDel, kvGet, kvHdel, kvHget, kvHgetall, kvHset, kvHsetMany } from "./kv";
 import { todayTashkent } from "./format";
 
 export type GameStatus = "rejalashtirilgan" | "jonli" | "tugadi";
@@ -17,28 +19,65 @@ export type Game = {
   league?: string; // masalan "Premier Liga", "Chempionlar Ligasi" - avtomatik yuklashda to'ldiriladi
 };
 
-const gamesKey = (date: string) => `games:${date}`;
+const gamesKey = (date: string) => `games:h:${date}`;
+const legacyGamesKey = (date: string) => `games:${date}`;
 
-export async function getGames(date: string = todayTashkent()): Promise<Game[]> {
-  const raw = await kvGet(gamesKey(date), { fresh: true }).catch(() => null);
-  if (!raw) return [];
+// Bir serverda bir sana uchun eski formatni faqat bir marta tekshiramiz.
+const checkedDates = new Set<string>();
+
+export async function migrateGamesFor(date: string): Promise<boolean> {
+  if (checkedDates.has(date)) return false;
+  const raw = await kvGet(legacyGamesKey(date), { fresh: true }).catch(() => null);
+  if (!raw) {
+    checkedDates.add(date);
+    return false;
+  }
   try {
     const arr = JSON.parse(raw) as Game[];
-    return Array.isArray(arr) ? arr : [];
+    if (Array.isArray(arr)) {
+      const entries: Record<string, string> = {};
+      for (const g of arr) entries[g.id] = JSON.stringify(g);
+      await kvHsetMany(gamesKey(date), entries);
+    }
   } catch {
-    return [];
+    /* buzilgan eski yozuv */
   }
+  await kvDel(legacyGamesKey(date));
+  checkedDates.add(date);
+  return true;
 }
 
-async function saveGames(games: Game[], date: string) {
-  await kvSet(gamesKey(date), JSON.stringify(games));
+function sortGames(a: Game, b: Game) {
+  const ta = a.time || "99:99";
+  const tb = b.time || "99:99";
+  if (ta !== tb) return ta < tb ? -1 : 1;
+  return a.team1.localeCompare(b.team1);
+}
+
+function parseAll(h: Record<string, string>): Game[] {
+  const out: Game[] = [];
+  for (const v of Object.values(h)) {
+    try {
+      out.push(JSON.parse(v) as Game);
+    } catch {
+      /* buzilgan yozuv */
+    }
+  }
+  return out;
+}
+
+export async function getGames(date: string = todayTashkent()): Promise<Game[]> {
+  let h = await kvHgetall(gamesKey(date)).catch(() => ({} as Record<string, string>));
+  if (Object.keys(h).length === 0 && (await migrateGamesFor(date).catch(() => false))) {
+    h = await kvHgetall(gamesKey(date)).catch(() => ({} as Record<string, string>));
+  }
+  return parseAll(h).sort(sortGames);
 }
 
 export async function addGame(input: Omit<Game, "id">, date: string = todayTashkent()): Promise<Game> {
-  const games = await getGames(date);
+  await migrateGamesFor(date).catch(() => {});
   const game: Game = { ...input, id: crypto.randomUUID().replace(/-/g, "").slice(0, 8) };
-  games.push(game);
-  await saveGames(games, date);
+  await kvHset(gamesKey(date), game.id, JSON.stringify(game));
   return game;
 }
 
@@ -47,17 +86,14 @@ export async function updateGame(
   patch: Partial<Omit<Game, "id">>,
   date: string = todayTashkent()
 ): Promise<void> {
-  const games = await getGames(date);
-  const idx = games.findIndex((g) => g.id === id);
-  if (idx === -1) return;
-  games[idx] = { ...games[idx], ...patch };
-  await saveGames(games, date);
+  await migrateGamesFor(date).catch(() => {});
+  const raw = await kvHget(gamesKey(date), id);
+  if (!raw) return;
+  const current = JSON.parse(raw) as Game;
+  await kvHset(gamesKey(date), id, JSON.stringify({ ...current, ...patch, id }));
 }
 
 export async function deleteGame(id: string, date: string = todayTashkent()): Promise<void> {
-  const games = await getGames(date);
-  await saveGames(
-    games.filter((g) => g.id !== id),
-    date
-  );
+  await migrateGamesFor(date).catch(() => {});
+  await kvHdel(gamesKey(date), id);
 }
