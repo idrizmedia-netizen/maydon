@@ -3,6 +3,7 @@
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { createUser, validEmail } from "@/lib/users";
+import { allow, clientIp, TOO_MANY } from "@/lib/rate-limit";
 import { createUserSessionToken, USER_SESSION_COOKIE, USER_SESSION_MAX_AGE } from "@/lib/user-auth";
 
 export type FormState = { error: string | null };
@@ -11,6 +12,9 @@ export async function registerAction(_prev: FormState, formData: FormData): Prom
   const email = String(formData.get("email") ?? "").trim();
   const password = String(formData.get("password") ?? "");
   const nickname = String(formData.get("nickname") ?? "").trim();
+
+  // Ommaviy ro'yxatdan o'tishning oldini olish: bir IP'dan soatiga 5 ta hisob.
+  if (!(await allow("register-ip", await clientIp(), 5, 3600))) return { error: TOO_MANY };
 
   if (!validEmail(email)) return { error: "Email noto'g'ri formatda." };
   if (password.length < 6) return { error: "Parol kamida 6 belgidan iborat bo'lishi kerak." };
