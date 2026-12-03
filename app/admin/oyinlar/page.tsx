@@ -3,7 +3,7 @@ import Link from "next/link";
 import { categories } from "@/lib/config";
 import { getGames, type Game } from "@/lib/games";
 import { dateTashkent, formatDate } from "@/lib/format";
-import { addGameAction, deleteGameAction, syncBoxingAction, syncLeagueAction, syncMmaAction, syncTennisAction, updateGameAction } from "./actions";
+import { addGameAction, deleteGameAction, syncBoxingAction, syncLeagueAction, syncLeagueTablesAction, syncMmaAction, syncTennisAction, updateGameAction } from "./actions";
 import { getTeamLogos } from "@/lib/team-logo";
 import { FOOTBALL_LEAGUES } from "@/lib/sports-api";
 import { kvMode } from "@/lib/kv";
@@ -142,6 +142,11 @@ export default async function GameCenterPage({ searchParams }: Props) {
           {syncLeagueLabel}: {sp.count === "0" ? `${formatDate(date)} uchun o'yin topilmadi.` : `${sp.count} ta o'yin yuklandi/yangilandi.`}
         </div>
       )}
+      {sp.sync === "tables" && (
+        <div className="mb-6 rounded border border-[#1B8A4B] bg-[#1B8A4B]/10 px-4 py-3 text-sm font-semibold text-[#1B8A4B]">
+          {syncLeagueLabel}: jadval va mavsum natijalari saqlandi ({sp.count} ta o'yin).
+        </div>
+      )}
       {sp.sync === "err" && (
         <div className="mb-6 rounded border border-[#C93B3B] bg-[#C93B3B]/10 px-4 py-3 text-sm font-semibold text-[#C93B3B]">
           <p>
@@ -150,6 +155,27 @@ export default async function GameCenterPage({ searchParams }: Props) {
           {sp.detail && <p className="mt-1 font-normal opacity-90">API xabari: "{sp.detail}"</p>}
         </div>
       )}
+
+      <div className="mb-6">
+        <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted">
+          Jadval va mavsum natijalari (bir marta bosing, bazada saqlanadi)
+        </p>
+        <div className="flex flex-wrap gap-2">
+          {FOOTBALL_LEAGUES.filter((l) => l.footballDataCode).map((l) => (
+            <form key={l.key} action={syncLeagueTablesAction.bind(null, l.key, offset)}>
+              <button
+                type="submit"
+                className="rounded border border-line bg-bg px-3.5 py-2 text-sm font-semibold hover:bg-line"
+              >
+                📊 {l.label}
+              </button>
+            </form>
+          ))}
+        </div>
+        <p className="mt-2 text-xs text-muted">
+          Daqiqasiga 10 ta so'rov limiti bor: har tugma 2 ta so'rov ishlatadi, shuning uchun 4-5 tadan keyin 1 daqiqa kuting.
+        </p>
+      </div>
 
       <div className="mb-6">
         <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted">

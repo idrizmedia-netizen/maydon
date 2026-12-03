@@ -1,6 +1,6 @@
 "use server";
 
-import { revalidatePath } from "next/cache";
+import { revalidatePath, revalidateTag } from "next/cache";
 import { redirect } from "next/navigation";
 import { cookies } from "next/headers";
 import { SESSION_COOKIE, verifySession } from "@/lib/auth";
@@ -14,7 +14,13 @@ import {
   type SyncFailReason,
   type SyncResult,
 } from "@/lib/sports-api";
-import { fetchFootballDataLeagueGames } from "@/lib/football-data";
+import {
+  fetchFootballDataLeagueGames,
+  fetchLeagueSeasonMatches,
+  fetchLeagueStandings,
+  toLeagueMatch,
+} from "@/lib/football-data";
+import { saveStandings, upsertMatches } from "@/lib/league-store";
 import { fetchTheSportsDbLeagueGames, fetchTheSportsDbSportGames } from "@/lib/thesportsdb";
 
 async function requireAdmin() {
@@ -95,10 +101,14 @@ async function syncCategory(category: string, fetched: FetchedGame[], date: stri
         e.team1.toLowerCase() === g.team1.toLowerCase() &&
         e.team2.toLowerCase() === g.team2.toLowerCase()
     );
+    // API'ga xos qo'shimcha maydonlar (extId, utcDate...) o'yin yozuviga kirmaydi.
+    const { extId, utcDate, matchday, stage, logo1, logo2, ...game } = g;
+    void extId; void utcDate; void matchday; void stage;
+    const data = { ...game, ...(logo1 ? { logo1 } : {}), ...(logo2 ? { logo2 } : {}), category };
     if (match) {
-      await updateGame(match.id, { ...g, category }, date);
+      await updateGame(match.id, data, date);
     } else {
-      await addGame({ ...g, category }, date);
+      await addGame(data, date);
     }
   }
   return fetched.length;
@@ -133,10 +143,43 @@ export async function syncLeagueAction(leagueKey: LeagueKey, offset: number, _fo
     ? await fetchFootballDataLeagueGames(def, date)
     : await fetchTheSportsDbLeagueGames(def, date);
   const count = result.ok ? await syncCategory("futbol", result.games, date) : 0;
+  // Natijalar arxivi: football-data o'yinlari liga sahifasidagi "Natijalar" ro'yxatiga ham yoziladi.
+  if (result.ok && def?.footballDataCode) {
+    const toStore = result.games.filter((g) => g.extId && g.utcDate).map(toLeagueMatch);
+    await upsertMatches(leagueKey, toStore).catch(() => {});
+  }
+  revalidateTag("kv");
   revalidatePath("/admin/oyinlar");
   revalidatePath("/oyinlar");
   revalidatePath("/");
   redirect(syncRedirectUrl(leagueKey, result, count, offset));
+}
+
+// Liga jadvali + butun mavsum natijalarini bir marta yuklaydi (2 ta so'rov). Shundan keyin ular
+// bazada saqlanadi va sahifada ko'rinadi; keyingi yangilanishlarni kunlik avtomatik yangilash qiladi.
+export async function syncLeagueTablesAction(leagueKey: LeagueKey, offset: number, _formData: FormData) {
+  await requireAdmin();
+  const def = FOOTBALL_LEAGUES.find((l) => l.key === leagueKey);
+  const fail = (reason: SyncFailReason, detail?: string): never => {
+    const params = new URLSearchParams({ league: leagueKey, kun: String(offset), sync: "err", reason });
+    if (detail) params.set("detail", detail);
+    redirect(`/admin/oyinlar?${params.toString()}`);
+  };
+  if (!def?.footballDataCode) return fail("not_found", "Bu liga uchun jadval manbasi yo'q");
+
+  const st = await fetchLeagueStandings(def);
+  if (!st.ok) return fail(st.reason, st.detail);
+  await saveStandings(leagueKey, st.tables);
+
+  const mt = await fetchLeagueSeasonMatches(def);
+  if (!mt.ok) return fail(mt.reason, mt.detail);
+  await upsertMatches(leagueKey, mt.matches);
+
+  revalidateTag("kv");
+  revalidatePath(`/oyinlar/ligalar/${leagueKey}`);
+  revalidatePath("/oyinlar/ligalar");
+  const params = new URLSearchParams({ league: leagueKey, kun: String(offset), sync: "tables", count: String(mt.matches.length) });
+  redirect(`/admin/oyinlar?${params.toString()}`);
 }
 
 export async function syncMmaAction(offset: number, _formData: FormData) {
