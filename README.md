@@ -145,6 +145,20 @@ tashqi API'lardan olinadi. API'lar faqat admin tugmani bosganda chaqiriladi, tas
 | [TheSportsDB](https://www.thesportsdb.com) | O'zbekiston Superligasi, Yevropa Ligasi, tennis, boks, jamoa logotiplari | `THESPORTSDB_KEY` (ixtiyoriy, bo'lmasa ochiq test kaliti) | bepul |
 | [API-Sports](https://dashboard.api-football.com) (MMA) | MMA janglari | `API_SPORTS_KEY` | bepul reja bor, MMA uchun alohida faollashtiriladi |
 
+### Liga jadvallari va natijalar arxivi
+
+Har bir futbol ligasining sahifasi bor: `/oyinlar/ligalar/<liga>` (masalan `/oyinlar/ligalar/serie-a`). Unda **Jadval**,
+**Natijalar** (o'tgan o'yinlar, bazada saqlanadi) va **Kelgusi o'yinlar** ko'rinadi. Jamoa logotiplari football-data.org'ning
+o'zidan keladi (aniq, nom bo'yicha qidirilmaydi).
+
+Ma'lumotni to'ldirish:
+1. **Bir marta:** admin paneldagi "📊 Jadval va mavsum natijalari" tugmalarini bosing (har tugma 2 ta so'rov; daqiqasiga 10 ta limit bor, 4-5 tadan keyin 1 daqiqa kuting).
+2. **Har kuni avtomatik:** `vercel.json` dagi cron `/api/cron/ligalar` ni har kuni 03:00 (Toshkent) da chaqiradi: bitta so'rovda hamma ligalarning oxirgi 3 kun / kelgusi 7 kun o'yinlarini va har liga jadvalini yangilaydi.
+   Buning ishlashi uchun Vercel'da `CRON_SECRET` o'zgaruvchisini qo'shing (istalgan uzun tasodifiy matn) va qayta deploy qiling.
+3. Kunlik "Avtomatik yuklash" tugmalari ham o'yinlarni natijalar arxiviga yozadi.
+
+O'zbekiston Superligasi va Yevropa Ligasi uchun (football-data.org bermaydi) jadval yo'q; natijalar admin kunlik yuklagan o'yinlardan yig'iladi.
+
 ## 11. Eski ma'lumotlarni ko'chirish
 
 Izohlar, o'yinlar va maqolalar indeksi endi atomik (Redis hash/set) formatda saqlanadi. Eski yozuvlar sahifalar
