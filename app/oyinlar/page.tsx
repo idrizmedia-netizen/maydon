@@ -4,15 +4,10 @@ import { categories } from "@/lib/config";
 import { getGames } from "@/lib/games";
 import { dateTashkent, dayDiff, formatDate, shiftDate, todayTashkent } from "@/lib/format";
 import { getTeamLogos } from "@/lib/team-logo";
-import { GAME_CENTER_ITEMS } from "@/lib/sports-api";
+import { FOOTBALL_LEAGUES, GAME_CENTER_ITEMS } from "@/lib/sports-api";
 import GameDatePicker from "@/components/GameDatePicker";
 import LeagueBadge from "@/components/LeagueBadge";
-
-function TeamLogo({ src }: { src: string | null }) {
-  if (!src) return null;
-  // eslint-disable-next-line @next/next/no-img-element
-  return <img src={src} alt="" width={22} height={22} className="inline-block shrink-0 rounded-full object-contain" />;
-}
+import MatchRow from "@/components/MatchRow";
 
 export const metadata: Metadata = {
   title: "O'yinlar markazi",
@@ -26,12 +21,6 @@ export const metadata: Metadata = {
   },
 };
 export const dynamic = "force-dynamic";
-
-const STATUS_LABEL: Record<string, string> = {
-  rejalashtirilgan: "hali boshlanmadi",
-  jonli: "jonli",
-  tugadi: "tugadi",
-};
 
 const TABS = [
   { offset: -1, label: "Kecha" },
@@ -59,7 +48,9 @@ export default async function PublicGameCenterPage({ searchParams }: Props) {
 
   const allGames = await getGames(date);
   const games = sp.liga ? allGames.filter((g) => g.league === sp.liga || g.category === sp.liga) : allGames;
-  const logos = await getTeamLogos(games.flatMap((g) => [g.team1, g.team2])).catch(() => ({} as Record<string, string | null>));
+  // Football-data'dan kelgan o'yinlarda aniq logotip bor; qolganlar uchun (qo'lda kiritilgan, TheSportsDB) nom bo'yicha qidiramiz.
+  const needLogo = games.filter((g) => !g.logo1 || !g.logo2);
+  const logos = await getTeamLogos(needLogo.flatMap((g) => [g.team1, g.team2])).catch(() => ({} as Record<string, string | null>));
 
   return (
     <div className="grid gap-8 lg:grid-cols-[1fr_280px]">
@@ -147,48 +138,44 @@ export default async function PublicGameCenterPage({ searchParams }: Props) {
                     <span className="inline-block h-5 w-1.5 rounded-sm" style={{ backgroundColor: cat.color }} aria-hidden="true" />
                     {cat.name}
                   </h2>
-                  {groups.map((group) => (
-                    <details key={group.league ?? "all"} open className="mb-4 overflow-hidden rounded border border-line bg-surface last:mb-0">
-                      {group.league && (
-                        <summary className="flex cursor-pointer list-none items-center justify-between border-b border-line bg-bg px-4 py-2 text-xs font-bold uppercase tracking-wide text-muted [&::-webkit-details-marker]:hidden">
-                          <span>{group.league}</span>
-                          <span className="rounded-full bg-line px-2 py-0.5 text-[11px] font-bold normal-case tracking-normal text-ink">
-                            {group.items.length}
-                          </span>
-                        </summary>
-                      )}
-                      {group.items.map((g, i) => {
-                        const hasScore = g.score1 !== null && g.score2 !== null;
-                        return (
-                          <div
-                            key={g.id}
-                            className={`flex items-center gap-4 px-4 py-3.5 ${i > 0 ? "border-t border-line" : ""}`}
-                          >
-                            <div className="w-20 shrink-0 text-sm text-muted">
-                              {g.status === "jonli" ? (
-                                <span className="font-bold text-[#C93B3B]">● jonli</span>
-                              ) : (
-                                <span>{g.status === "tugadi" ? "Tugadi" : g.time || STATUS_LABEL[g.status]}</span>
-                              )}
-                            </div>
-                            <div className="flex flex-1 items-center justify-between gap-3 text-sm font-semibold sm:text-base">
-                              <span className="flex items-center justify-end gap-2 text-right sm:justify-start sm:text-left">
-                                <TeamLogo src={logos[g.team1] ?? null} />
-                                {g.team1}
-                              </span>
-                              <span className="shrink-0 tabular-nums text-muted">
-                                {hasScore ? `${g.score1} : ${g.score2}` : g.time || "—"}
-                              </span>
-                              <span className="flex items-center gap-2">
-                                {g.team2}
-                                <TeamLogo src={logos[g.team2] ?? null} />
-                              </span>
-                            </div>
+                  {groups.map((group) => {
+                    const def = FOOTBALL_LEAGUES.find((l) => l.label === group.league);
+                    return (
+                      <section
+                        key={group.league ?? "all"}
+                        className="mb-4 overflow-hidden rounded-xl border border-line bg-surface shadow-sm last:mb-0"
+                      >
+                        {group.league && (
+                          <div className="flex items-center gap-3 border-b border-line bg-bg px-4 py-2.5">
+                            {def && <LeagueBadge short={def.short} color={def.color} size="sm" />}
+                            <h3 className="flex-1 truncate text-sm font-extrabold tracking-tight">{group.league}</h3>
+                            {def ? (
+                              <Link
+                                href={`/oyinlar/ligalar/${def.key}`}
+                                className="shrink-0 text-xs font-bold text-accent hover:underline"
+                              >
+                                Jadval va natijalar →
+                              </Link>
+                            ) : null}
                           </div>
-                        );
-                      })}
-                    </details>
-                  ))}
+                        )}
+                        {group.items.map((g, i) => (
+                          <MatchRow
+                            key={g.id}
+                            bordered={i > 0}
+                            team1={g.team1}
+                            team2={g.team2}
+                            crest1={g.logo1 ?? logos[g.team1] ?? null}
+                            crest2={g.logo2 ?? logos[g.team2] ?? null}
+                            score1={g.score1}
+                            score2={g.score2}
+                            status={g.status}
+                            time={g.time}
+                          />
+                        ))}
+                      </section>
+                    );
+                  })}
                 </section>
               );
             })}
