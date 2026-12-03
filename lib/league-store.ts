@@ -1,0 +1,124 @@
+// Liga jadvallari va o'yinlar arxivi (natijalar). Football-data.org'dan olingan ma'lumotlar bazada
+// saqlanadi, shuning uchun sahifani ochgan tashrifchi hech qanday tashqi API'ni chaqirmaydi va
+// o'tgan o'yinlar natijalari yo'qolmaydi.
+//
+// Saqlash: har liga uchun ikkita kalit:
+//   lg:st:<liga>  -> jadval (oxirgi yangilangan holati)
+//   lg:mt:<liga>  -> o'yinlar ro'yxati (id bo'yicha birlashtiriladi, oxirgi 3 mavsum saqlanadi)
+
+import { kvGet, kvSet } from "./kv";
+import { getGames, type GameStatus } from "./games";
+import { dateTashkent, shiftDate } from "./format";
+
+export type StandingRow = {
+  pos: number;
+  team: string;
+  crest: string | null;
+  played: number;
+  won: number;
+  draw: number;
+  lost: number;
+  gf: number;
+  ga: number;
+  gd: number;
+  points: number;
+  form: string | null; // masalan "W,D,L,W,W"
+};
+
+export type StandingTable = { title: string | null; rows: StandingRow[] };
+export type StoredStandings = { updatedAt: number; tables: StandingTable[] };
+
+export type LeagueMatch = {
+  id: string;
+  date: string; // YYYY-MM-DD, Toshkent vaqti bilan
+  time: string; // HH:MM, Toshkent
+  season: string; // mavsum boshlangan yil, masalan "2026"
+  matchday: number | null;
+  stage: string | null;
+  team1: string;
+  team2: string;
+  crest1: string | null;
+  crest2: string | null;
+  score1: number | null;
+  score2: number | null;
+  status: GameStatus;
+};
+export type StoredMatches = { updatedAt: number; matches: LeagueMatch[] };
+
+const stKey = (league: string) => `lg:st:${league}`;
+const mtKey = (league: string) => `lg:mt:${league}`;
+
+// Mavsum boshlangan yil: iyuldan keyingi sanalar shu yilning mavsumiga, undan oldingilar oldingi yilnikiga kiradi.
+export function seasonOf(date: string): string {
+  const [y, m] = date.split("-").map(Number);
+  return String(m >= 7 ? y : y - 1);
+}
+
+function parse<T>(raw: string | null): T | null {
+  if (!raw) return null;
+  try {
+    return JSON.parse(raw) as T;
+  } catch {
+    return null;
+  }
+}
+
+export async function getStandings(league: string): Promise<StoredStandings | null> {
+  return parse<StoredStandings>(await kvGet(stKey(league)).catch(() => null));
+}
+
+export async function saveStandings(league: string, tables: StandingTable[]): Promise<void> {
+  await kvSet(stKey(league), JSON.stringify({ updatedAt: Date.now(), tables } satisfies StoredStandings));
+}
+
+export async function getStoredMatches(league: string): Promise<StoredMatches | null> {
+  return parse<StoredMatches>(await kvGet(mtKey(league)).catch(() => null));
+}
+
+// Yangi o'yinlarni mavjudlariga qo'shadi (bir xil id bo'lsa yangilaydi - masalan hisob chiqqanda).
+export async function upsertMatches(league: string, incoming: LeagueMatch[]): Promise<number> {
+  if (incoming.length === 0) return 0;
+  const current = parse<StoredMatches>(await kvGet(mtKey(league), { fresh: true }));
+  const map = new Map<string, LeagueMatch>();
+  for (const m of current?.matches ?? []) map.set(m.id, m);
+  for (const m of incoming) map.set(m.id, m);
+
+  // Joyni tejash: oxirgi 3 mavsumni saqlaymiz.
+  const seasons = Array.from(new Set(Array.from(map.values()).map((m) => m.season))).sort().reverse().slice(0, 3);
+  const keep = Array.from(map.values()).filter((m) => seasons.includes(m.season));
+  keep.sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time));
+
+  await kvSet(mtKey(league), JSON.stringify({ updatedAt: Date.now(), matches: keep } satisfies StoredMatches));
+  return incoming.length;
+}
+
+// football-data.org'siz ligalar (O'zbekiston Superligasi, Yevropa Ligasi) uchun: kunlik saqlangan
+// o'yinlardan oxirgi kunlar va kelgusi kunlar ro'yxatini yig'adi.
+export async function getDailyLeagueMatches(label: string, daysBack = 30, daysAhead = 7): Promise<LeagueMatch[]> {
+  const today = dateTashkent(0);
+  const dates: string[] = [];
+  for (let i = -daysBack; i <= daysAhead; i++) dates.push(shiftDate(today, i));
+  const perDay = await Promise.all(dates.map((d) => getGames(d).catch(() => [])));
+  const out: LeagueMatch[] = [];
+  perDay.forEach((games, i) => {
+    for (const g of games) {
+      if (g.league !== label) continue;
+      out.push({
+        id: `d-${dates[i]}-${g.id}`,
+        date: dates[i],
+        time: g.time,
+        season: seasonOf(dates[i]),
+        matchday: null,
+        stage: null,
+        team1: g.team1,
+        team2: g.team2,
+        crest1: g.logo1 ?? null,
+        crest2: g.logo2 ?? null,
+        score1: g.score1,
+        score2: g.score2,
+        status: g.status,
+      });
+    }
+  });
+  return out.sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time));
+}

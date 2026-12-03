@@ -17,6 +17,8 @@ export type Game = {
   time: string; // masalan "18:00", bo'sh bo'lishi mumkin
   status: GameStatus;
   league?: string; // masalan "Premier Liga", "Chempionlar Ligasi" - avtomatik yuklashda to'ldiriladi
+  logo1?: string | null; // jamoa logotipi (football-data.org'dan, aniq)
+  logo2?: string | null;
 };
 
 const gamesKey = (date: string) => `games:h:${date}`;

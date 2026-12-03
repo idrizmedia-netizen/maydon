@@ -45,3 +45,10 @@ export function formatViews(n: number): string {
   const rounded = thousands < 10 ? Math.round(thousands * 10) / 10 : Math.round(thousands);
   return `${String(rounded).replace(".", ",")} ming`;
 }
+
+// "2026-11-30" -> "30 noy" (jadval va natijalar ro'yxatlarida qisqa sana)
+export function formatShortDate(date: string): string {
+  const [y, m, d] = date.split("-").map(Number);
+  if (!y || !m || !d) return date;
+  return `${d} ${MONTHS[m - 1].slice(0, 3)}`;
+}

@@ -25,6 +25,13 @@ export type FetchedGame = {
   score1: number | null;
   score2: number | null;
   league?: string;
+  // Quyidagilar faqat football-data.org'dan keladi (logotip, jadval va natijalar arxivi uchun):
+  extId?: string; // musobaqa API'dagi o'yin raqami
+  utcDate?: string; // o'yin boshlanish vaqti (UTC, ISO)
+  matchday?: number | null; // tur raqami
+  stage?: string | null; // bosqich (REGULAR_SEASON, LEAGUE_STAGE, ...)
+  logo1?: string | null;
+  logo2?: string | null;
 };
 
 // Nima uchun muvaffaqiyatsiz bo'lganini admin panelda aniq ko'rsatish uchun.
@@ -42,6 +49,15 @@ export function tashkentTime(iso: string): string {
     }).format(new Date(iso));
   } catch {
     return "";
+  }
+}
+
+// "2026-11-30" - o'yin Toshkent vaqti bilan qaysi sanaga tushishi (UTC vaqtidan)
+export function tashkentDate(iso: string): string {
+  try {
+    return new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Tashkent" }).format(new Date(iso));
+  } catch {
+    return iso.slice(0, 10);
   }
 }
 
