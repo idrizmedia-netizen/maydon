@@ -72,7 +72,9 @@ export default async function GameCenterPage({ searchParams }: Props) {
       : "hali ishlamagan";
   const autoRows = [
     { name: "Futbol o'yinlari va hisob (football-data.org)", when: at(auto.fd), rule: "o'yin vaqtida har 3 daqiqada, aks holda 15 daqiqada" },
-    { name: "Liga jadvallari", when: at(auto.st), rule: "har 6 soatda" },
+    { name: "Liga jadvallari", when: at(auto.st), rule: "har liga uchun 6 soatda" },
+    { name: "Bombardirlar", when: at(auto.sc), rule: "har liga uchun 12 soatda" },
+    { name: "Superliga / Yevropa Ligasi jadvali (TheSportsDB)", when: at(auto.tt), rule: "har 6 soatda; ma'lumot sifati notekis bo'lishi mumkin" },
     { name: "Superliga, Yevropa Ligasi, tennis, boks (TheSportsDB)", when: at(auto.tsdb), rule: "har 30 daqiqada" },
     { name: "MMA (API-Sports)", when: at(auto.mma), rule: "har 6 soatda" },
   ];
@@ -237,7 +239,7 @@ export default async function GameCenterPage({ searchParams }: Props) {
           ))}
         </div>
         <p className="mt-2 text-xs text-muted">
-          Daqiqasiga 10 ta so'rov limiti bor: har tugma 2 ta so'rov ishlatadi, shuning uchun 4-5 tadan keyin 1 daqiqa kuting.
+          Daqiqasiga 10 ta so'rov limiti bor: har tugma 3 ta so'rov ishlatadi (jadval, natijalar, bombardirlar), shuning uchun 3 tadan keyin 1 daqiqa kuting.
         </p>
       </div>
 

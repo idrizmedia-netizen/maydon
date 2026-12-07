@@ -16,11 +16,12 @@ import {
 } from "@/lib/sports-api";
 import {
   fetchFootballDataLeagueGames,
+  fetchLeagueScorers,
   fetchLeagueSeasonMatches,
   fetchLeagueStandings,
   toLeagueMatch,
 } from "@/lib/football-data";
-import { saveStandings, setLeagueLogo, upsertMatches } from "@/lib/league-store";
+import { saveScorers, saveStandings, setLeagueLogo, upsertMatches } from "@/lib/league-store";
 import { upsertGames } from "@/lib/game-sync";
 import { fetchTheSportsDbLeagueGames, fetchTheSportsDbSportGames } from "@/lib/thesportsdb";
 
@@ -153,6 +154,10 @@ export async function syncLeagueTablesAction(leagueKey: LeagueKey, offset: numbe
   const mt = await fetchLeagueSeasonMatches(def);
   if (!mt.ok) return fail(mt.reason, mt.detail);
   await upsertMatches(leagueKey, mt.matches);
+
+  // Bombardirlar (3-so'rov). Muvaffaqiyatsiz bo'lsa ham jadval va natijalar saqlanib bo'lgan, shuning uchun xato qilmaymiz.
+  const sc = await fetchLeagueScorers(def);
+  if (sc.ok) await saveScorers(leagueKey, sc.rows);
 
   revalidateTag("kv");
   revalidatePath(`/oyinlar/ligalar/${leagueKey}`);
