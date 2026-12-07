@@ -43,7 +43,7 @@ export async function GET(req: Request) {
   for (const def of FOOTBALL_LEAGUES.filter((l) => l.footballDataCode)) {
     const st = await fetchLeagueStandings(def);
     if (st.ok) {
-      await saveStandings(def.key, st.tables).catch(() => {});
+      await saveStandings(def.key, st.tables, st.emblem).catch(() => {});
       report[`${def.key}:table`] = "ok";
     } else {
       report[`${def.key}:table`] = `xato: ${st.reason}`;
