@@ -8,6 +8,7 @@ import { FOOTBALL_LEAGUES, GAME_CENTER_ITEMS } from "@/lib/sports-api";
 import GameDatePicker from "@/components/GameDatePicker";
 import LeagueBadge from "@/components/LeagueBadge";
 import MatchRow from "@/components/MatchRow";
+import { getLeagueLogos } from "@/lib/league-store";
 import { scheduleAutoSync } from "@/lib/auto-sync";
 
 export const metadata: Metadata = {
@@ -43,6 +44,7 @@ type Props = { searchParams: Promise<{ kun?: string; liga?: string }> };
 export default async function PublicGameCenterPage({ searchParams }: Props) {
   const sp = await searchParams;
   scheduleAutoSync();
+  const leagueLogos = await getLeagueLogos().catch(() => ({} as Record<string, string>));
   const date = resolveDate(sp.kun);
   const activeOffset = dayDiff(todayTashkent(), date); // tablardan biriga mos kelsa, o'shani belgilaydi
   const isCustomDate = !TABS.some((t) => t.offset === activeOffset);
@@ -150,7 +152,7 @@ export default async function PublicGameCenterPage({ searchParams }: Props) {
                       >
                         {group.league && (
                           <div className="flex items-center gap-3 border-b border-line bg-bg px-4 py-2.5">
-                            {def && <LeagueBadge short={def.short} color={def.color} size="sm" />}
+                            {def && <LeagueBadge short={def.short} color={def.color} logo={leagueLogos[def.key]} size="sm" />}
                             <h3 className="flex-1 truncate text-sm font-extrabold tracking-tight">{group.league}</h3>
                             {def ? (
                               <Link
@@ -207,7 +209,7 @@ export default async function PublicGameCenterPage({ searchParams }: Props) {
                       active ? "bg-bg text-ink" : "text-muted hover:bg-bg hover:text-ink"
                     }`}
                   >
-                    <LeagueBadge short={item.short} color={item.color} size="sm" />
+                    <LeagueBadge short={item.short} color={item.color} logo={item.key ? leagueLogos[item.key] : null} size="sm" />
                     {item.label}
                   </Link>
                 </li>
