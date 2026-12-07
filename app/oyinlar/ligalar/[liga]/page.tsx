@@ -5,7 +5,21 @@ import LeagueBadge from "@/components/LeagueBadge";
 import MatchRow from "@/components/MatchRow";
 import TeamCrest from "@/components/TeamCrest";
 import { formatDate, formatShortDate, todayTashkent } from "@/lib/format";
-import { getDailyLeagueMatches, getLeagueLogos, getStandings, getStoredMatches, type LeagueMatch, type StandingTable } from "@/lib/league-store";
+import ArticleCard from "@/components/ArticleCard";
+import { getAllArticles } from "@/lib/articles";
+import { siteConfig } from "@/lib/config";
+import { articleMatches } from "@/lib/tags";
+import { teamHref } from "@/lib/team-data";
+import {
+  getDailyLeagueMatches,
+  getLeagueLogos,
+  getScorers,
+  getStandings,
+  getStoredMatches,
+  type LeagueMatch,
+  type Scorer,
+  type StandingTable,
+} from "@/lib/league-store";
 import { FOOTBALL_LEAGUES, tashkentDate } from "@/lib/sports-api";
 import { scheduleAutoSync } from "@/lib/auto-sync";
 
@@ -25,6 +39,12 @@ export async function generateMetadata({ params }: Pick<Props, "params">): Promi
     title: `${def.label}: jadval va natijalar`,
     description: `${def.label} turnir jadvali, o'tgan o'yinlar natijalari va kelgusi o'yinlar.`,
     alternates: { canonical: `/oyinlar/ligalar/${def.key}` },
+    openGraph: {
+      type: "website",
+      title: `${def.label}: jadval va natijalar - Maydon`,
+      description: `${def.label} turnir jadvali, bombardirlar, o'tgan o'yinlar natijalari va yangiliklar.`,
+      url: `/oyinlar/ligalar/${def.key}`,
+    },
   };
 }
 
@@ -61,7 +81,7 @@ function groupBy(matches: LeagueMatch[]): { label: string; items: LeagueMatch[] 
 
 function FormDots({ form }: { form: string | null }) {
   if (!form) return null;
-  const items = form.split(",").map((x) => x.trim()).filter(Boolean).slice(-5);
+  const items = (form.includes(",") ? form.split(",") : form.split("")).map((x) => x.trim()).filter(Boolean).slice(-5);
   const cls: Record<string, string> = { W: "bg-[#1B8A4B]", D: "bg-[#9AA3AF]", L: "bg-[#C93B3B]" };
   const title: Record<string, string> = { W: "G'alaba", D: "Durang", L: "Mag'lubiyat" };
   return (
@@ -117,7 +137,11 @@ function StandingsView({ tables }: { tables: StandingTable[] }) {
                       <td className="py-2.5">
                         <span className="flex items-center gap-2.5">
                           <TeamCrest src={r.crest} name={r.team} size="md" />
-                          <span className="font-semibold">{r.team}</span>
+                          {teamHref(r.crest, r.team) ? (
+                            <Link href={teamHref(r.crest, r.team)!} className="font-semibold hover:underline">{r.team}</Link>
+                          ) : (
+                            <span className="font-semibold">{r.team}</span>
+                          )}
                         </span>
                       </td>
                       <td className="py-2.5 text-center tabular-nums">{r.played}</td>
@@ -154,6 +178,51 @@ function StandingsView({ tables }: { tables: StandingTable[] }) {
   );
 }
 
+function ScorersView({ rows }: { rows: Scorer[] }) {
+  const hasAssists = rows.some((r) => r.assists !== null);
+  const hasPens = rows.some((r) => r.penalties !== null);
+  return (
+    <div className="overflow-x-auto rounded-xl border border-line bg-surface shadow-sm">
+      <table className="w-full min-w-[320px] border-collapse text-sm">
+        <thead>
+          <tr className="border-b border-line bg-bg text-xs font-bold uppercase tracking-wide text-muted">
+            <th className="w-10 py-2.5 pl-3 text-left">#</th>
+            <th className="py-2.5 text-left">Futbolchi</th>
+            <th className="w-10 py-2.5 text-center" title="O'yinlar">O</th>
+            {hasAssists && <th className="hidden w-14 py-2.5 text-center sm:table-cell" title="Gol pasi">Assist</th>}
+            {hasPens && <th className="hidden w-12 py-2.5 text-center sm:table-cell" title="Penalti">Pen</th>}
+            <th className="w-14 py-2.5 pr-3 text-center" title="Urilgan to'plar">Gol</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((r) => (
+            <tr key={r.pos + r.player} className="border-t border-line hover:bg-bg">
+              <td className="py-2.5 pl-3 tabular-nums text-muted">{r.pos}</td>
+              <td className="py-2.5">
+                <span className="flex items-center gap-2.5">
+                  <TeamCrest src={r.crest} name={r.team} size="md" />
+                  <span className="min-w-0">
+                    <span className="block truncate font-semibold">{r.player}</span>
+                    {teamHref(r.crest, r.team) ? (
+                      <Link href={teamHref(r.crest, r.team)!} className="block truncate text-xs text-muted hover:underline">{r.team}</Link>
+                    ) : (
+                      <span className="block truncate text-xs text-muted">{r.team}</span>
+                    )}
+                  </span>
+                </span>
+              </td>
+              <td className="py-2.5 text-center tabular-nums">{r.played ?? "—"}</td>
+              {hasAssists && <td className="hidden py-2.5 text-center tabular-nums sm:table-cell">{r.assists ?? "—"}</td>}
+              {hasPens && <td className="hidden py-2.5 text-center tabular-nums sm:table-cell">{r.penalties ?? "—"}</td>}
+              <td className="py-2.5 pr-3 text-center text-base font-extrabold tabular-nums">{r.goals}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
 function Empty({ children }: { children: React.ReactNode }) {
   return <p className="rounded-xl border border-line bg-surface p-6 text-muted">{children}</p>;
 }
@@ -166,12 +235,22 @@ export default async function LeaguePage({ params, searchParams }: Props) {
   if (!def) notFound();
 
   const hasSource = Boolean(def.footballDataCode);
-  const tab = sp.tab === "natijalar" || sp.tab === "kelgusi" ? sp.tab : hasSource ? "jadval" : "natijalar";
   const shown = Math.min(Math.max(Number(sp.n) || 30, 30), 300);
 
-  const [standings, stored] = hasSource
-    ? await Promise.all([getStandings(def.key), getStoredMatches(def.key)])
-    : [null, null];
+  // Jadval football-data ligalari uchun ham, TheSportsDB ligalari uchun ham (agar yuklangan bo'lsa) bazadan olinadi.
+  const [standings, stored, scorers, articles, leagueLogos] = await Promise.all([
+    getStandings(def.key),
+    hasSource ? getStoredMatches(def.key) : null,
+    hasSource ? getScorers(def.key) : null,
+    getAllArticles().catch(() => []),
+    getLeagueLogos().catch(() => ({} as Record<string, string>)),
+  ]);
+  const hasTable = hasSource || Boolean(standings?.tables?.length);
+  const validTabs = ["jadval", "bombardirlar", "natijalar", "kelgusi", "yangiliklar"];
+  const requested = validTabs.includes(sp.tab ?? "") ? sp.tab! : null;
+  const tab = requested === "jadval" && !hasTable ? "natijalar" : requested === "bombardirlar" && !hasSource ? "natijalar" : requested ?? (hasTable ? "jadval" : "natijalar");
+
+  const news = articles.filter((a) => articleMatches(a, [def.key, def.label, ...def.aliases]));
   const all: LeagueMatch[] = hasSource ? stored?.matches ?? [] : await getDailyLeagueMatches(def.label);
 
   // Eng so'nggi mavsum o'yinlarini ko'rsatamiz.
@@ -189,10 +268,54 @@ export default async function LeaguePage({ params, searchParams }: Props) {
   const updatedAt = Math.max(standings?.updatedAt ?? 0, stored?.updatedAt ?? 0);
 
   const tabs = [
-    ...(hasSource ? [{ key: "jadval", label: "Jadval", count: null as number | null }] : []),
+    ...(hasTable ? [{ key: "jadval", label: "Jadval", count: null as number | null }] : []),
+    ...(hasSource ? [{ key: "bombardirlar", label: "Bombardirlar", count: null as number | null }] : []),
     { key: "natijalar", label: "Natijalar", count: finished.length },
     { key: "kelgusi", label: "Kelgusi o'yinlar", count: upcoming.length },
+    { key: "yangiliklar", label: "Yangiliklar", count: news.length },
   ];
+
+  const path = `/oyinlar/ligalar/${def.key}`;
+  const jsonLd: Record<string, unknown>[] = [
+    {
+      "@context": "https://schema.org",
+      "@type": "BreadcrumbList",
+      itemListElement: [
+        { "@type": "ListItem", position: 1, name: "Bosh sahifa", item: siteConfig.url },
+        { "@type": "ListItem", position: 2, name: "Ligalar", item: `${siteConfig.url}/oyinlar/ligalar` },
+        { "@type": "ListItem", position: 3, name: def.label, item: `${siteConfig.url}${path}` },
+      ],
+    },
+  ];
+  const firstTable = standings?.tables?.[0];
+  if (firstTable) {
+    // Jadval: o'rin bo'yicha tartiblangan jamoalar ro'yxati (schema.org'da alohida "jadval" turi yo'q)
+    jsonLd.push({
+      "@context": "https://schema.org",
+      "@type": "ItemList",
+      name: `${def.label}: turnir jadvali`,
+      itemListOrder: "https://schema.org/ItemListOrderAscending",
+      numberOfItems: firstTable.rows.length,
+      itemListElement: firstTable.rows.slice(0, 30).map((r) => ({
+        "@type": "ListItem",
+        position: r.pos,
+        item: { "@type": "SportsTeam", name: r.team, ...(r.crest ? { logo: r.crest } : {}) },
+      })),
+    });
+  }
+  for (const m of upcoming.slice(0, 10)) {
+    jsonLd.push({
+      "@context": "https://schema.org",
+      "@type": "SportsEvent",
+      name: `${m.team1} - ${m.team2}`,
+      startDate: m.time ? `${m.date}T${m.time}:00+05:00` : m.date,
+      sport: "Futbol",
+      eventStatus: "https://schema.org/EventScheduled",
+      homeTeam: { "@type": "SportsTeam", name: m.team1 },
+      awayTeam: { "@type": "SportsTeam", name: m.team2 },
+      location: { "@type": "Place", name: def.label },
+    });
+  }
 
   const matchRows = (items: LeagueMatch[], withRound: boolean) => (
     <div className="space-y-5">
@@ -227,8 +350,9 @@ export default async function LeaguePage({ params, searchParams }: Props) {
 
   return (
     <div>
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd).replace(/</g, "\\u003c") }} />
       <header className="mb-6 flex flex-wrap items-center gap-4 border-b border-line pb-6">
-        <LeagueBadge short={def.short} color={def.color} logo={(await getLeagueLogos().catch(() => ({} as Record<string, string>)))[def.key]} size="lg" />
+        <LeagueBadge short={def.short} color={def.color} logo={leagueLogos[def.key]} size="lg" />
         <div className="min-w-0 flex-1">
           <h1 className="text-2xl font-extrabold tracking-tight sm:text-4xl">{def.label}</h1>
           <p className="mt-1 text-sm text-muted">
@@ -269,8 +393,15 @@ export default async function LeaguePage({ params, searchParams }: Props) {
           <StandingsView tables={standings.tables} />
         ) : (
           <Empty>
-            Jadval hali yuklanmagan. Admin paneldagi «📊 {def.label}» tugmasi bilan yuklanadi, keyin har kuni avtomatik yangilanadi.
+            Jadval hali yuklanmagan. Admin paneldagi «📊 {def.label}» tugmasi bilan yuklanadi, keyin avtomatik yangilanib turadi.
           </Empty>
+        ))}
+
+      {tab === "bombardirlar" &&
+        (scorers && scorers.rows.length > 0 ? (
+          <ScorersView rows={scorers.rows} />
+        ) : (
+          <Empty>Bombardirlar ro'yxati hali yuklanmagan. Birozdan keyin avtomatik paydo bo'ladi.</Empty>
         ))}
 
       {tab === "natijalar" &&
@@ -302,6 +433,35 @@ export default async function LeaguePage({ params, searchParams }: Props) {
         ) : (
           matchRows(upcoming.slice(0, 60), hasSource)
         ))}
+
+      {tab === "yangiliklar" &&
+        (news.length === 0 ? (
+          <Empty>
+            Bu ligaga oid yangilik hali yo'q. Admin maqolaga «{def.aliases[0]}» tegini qo'ysa, maqola shu yerda chiqadi.
+          </Empty>
+        ) : (
+          <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+            {news.slice(0, 18).map((a) => (
+              <ArticleCard key={a.slug} article={a} />
+            ))}
+          </div>
+        ))}
+
+      {tab !== "yangiliklar" && news.length > 0 && (
+        <section aria-labelledby="liga-yangiliklari" className="mt-12">
+          <div className="mb-3 flex items-center justify-between">
+            <h2 id="liga-yangiliklari" className="text-sm font-extrabold uppercase tracking-wide text-muted">So'nggi yangiliklar</h2>
+            <Link href={`${path}?tab=yangiliklar`} className="text-sm font-semibold text-accent hover:underline">
+              Hammasi ({news.length}) →
+            </Link>
+          </div>
+          <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+            {news.slice(0, 3).map((a) => (
+              <ArticleCard key={a.slug} article={a} />
+            ))}
+          </div>
+        </section>
+      )}
     </div>
   );
 }
