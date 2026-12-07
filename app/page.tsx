@@ -7,6 +7,11 @@ import { getGames } from "@/lib/games";
 import { formatDate, formatViews } from "@/lib/format";
 import { categories, getCategory, siteConfig } from "@/lib/config";
 import { scheduleAutoSync } from "@/lib/auto-sync";
+import FavoriteTeams from "@/components/FavoriteTeams";
+import { getTeamBriefs } from "@/lib/team-data";
+import { USER_SESSION_COOKIE, verifyUserSession } from "@/lib/user-auth";
+import { getUserById } from "@/lib/users";
+import { cookies } from "next/headers";
 
 export const maxDuration = 30; // o'yinlarni avtomatik yangilash javobdan keyin ishlaydi
 
@@ -14,6 +19,11 @@ export default async function HomePage() {
   scheduleAutoSync();
   const all = await getAllArticles();
   const games = await getGames().catch(() => []);
+
+  // Kirgan foydalanuvchining sevimli jamoalari (bo'lsa): ularning o'yinlari birinchi chiqadi va alohida blok ko'rsatiladi.
+  const userId = await verifyUserSession((await cookies()).get(USER_SESSION_COOKIE)?.value);
+  const favs = userId ? (await getUserById(userId))?.favTeams ?? [] : [];
+  const favBriefs = await getTeamBriefs(favs).catch(() => []);
 
   const orgJsonLd = {
     "@context": "https://schema.org",
@@ -56,6 +66,8 @@ export default async function HomePage() {
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: JSON.stringify(orgJsonLd) }}
       />
+      <FavoriteTeams briefs={favBriefs} />
+
       {/* Tahririyat tanlovi */}
       <section aria-labelledby="tahririyat">
         <h1 id="tahririyat" className="mb-4 flex items-center gap-2 border-b-[3px] border-hl pb-2 text-xl font-extrabold tracking-tight">
@@ -83,7 +95,7 @@ export default async function HomePage() {
           </PitchPanel>
 
           <aside className="space-y-6">
-            {games.length > 0 && <GamesWidget games={games} />}
+            {games.length > 0 && <GamesWidget games={games} favIds={favs.map((f) => f.id)} />}
             {pickList.length > 0 && (
               <div aria-labelledby="tanlov-royxat">
                 <h3 id="tanlov-royxat" className="border-b border-line pb-2 text-sm font-semibold uppercase tracking-wide text-muted">
