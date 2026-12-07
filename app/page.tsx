@@ -6,8 +6,12 @@ import { getAllArticles, getArticlesByMedia, getMostViewed } from "@/lib/article
 import { getGames } from "@/lib/games";
 import { formatDate, formatViews } from "@/lib/format";
 import { categories, getCategory, siteConfig } from "@/lib/config";
+import { scheduleAutoSync } from "@/lib/auto-sync";
+
+export const maxDuration = 30; // o'yinlarni avtomatik yangilash javobdan keyin ishlaydi
 
 export default async function HomePage() {
+  scheduleAutoSync();
   const all = await getAllArticles();
   const games = await getGames().catch(() => []);
 
