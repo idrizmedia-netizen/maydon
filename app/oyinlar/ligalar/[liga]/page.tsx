@@ -5,7 +5,7 @@ import LeagueBadge from "@/components/LeagueBadge";
 import MatchRow from "@/components/MatchRow";
 import TeamCrest from "@/components/TeamCrest";
 import { formatDate, formatShortDate, todayTashkent } from "@/lib/format";
-import { getDailyLeagueMatches, getStandings, getStoredMatches, type LeagueMatch, type StandingTable } from "@/lib/league-store";
+import { getDailyLeagueMatches, getLeagueLogos, getStandings, getStoredMatches, type LeagueMatch, type StandingTable } from "@/lib/league-store";
 import { FOOTBALL_LEAGUES, tashkentDate } from "@/lib/sports-api";
 import { scheduleAutoSync } from "@/lib/auto-sync";
 
@@ -228,7 +228,7 @@ export default async function LeaguePage({ params, searchParams }: Props) {
   return (
     <div>
       <header className="mb-6 flex flex-wrap items-center gap-4 border-b border-line pb-6">
-        <LeagueBadge short={def.short} color={def.color} size="lg" />
+        <LeagueBadge short={def.short} color={def.color} logo={(await getLeagueLogos().catch(() => ({} as Record<string, string>)))[def.key]} size="lg" />
         <div className="min-w-0 flex-1">
           <h1 className="text-2xl font-extrabold tracking-tight sm:text-4xl">{def.label}</h1>
           <p className="mt-1 text-sm text-muted">
