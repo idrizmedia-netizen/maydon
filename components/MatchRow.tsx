@@ -1,4 +1,6 @@
+import Link from "next/link";
 import TeamCrest from "./TeamCrest";
+import { teamHref } from "@/lib/team-data";
 import type { GameStatus } from "@/lib/games";
 
 // Bitta o'yin qatori: chapda vaqt/holat, o'rtada "Jamoa 1 [logo]  hisob  [logo] Jamoa 2".
@@ -34,6 +36,19 @@ export default function MatchRow({
   const done = status === "tugadi";
   const win1 = done && hasScore && score1! > score2!;
   const win2 = done && hasScore && score2! > score1!;
+  // Jamoa sahifasi bor jamoalar (football-data logotipi bor) bosiladigan havola bo'ladi.
+  const href1 = teamHref(crest1, team1);
+  const href2 = teamHref(crest2, team2);
+  const name = (text: string, href: string | null, win: boolean) => {
+    const cls = `truncate text-sm sm:text-base ${win ? "font-extrabold" : "font-semibold"}`;
+    return href ? (
+      <Link href={href} className={`${cls} hover:underline`}>
+        {text}
+      </Link>
+    ) : (
+      <span className={cls}>{text}</span>
+    );
+  };
 
   return (
     <div
@@ -59,7 +74,7 @@ export default function MatchRow({
       </div>
 
       <div className="flex min-w-0 items-center justify-end gap-2 text-right">
-        <span className={`truncate text-sm sm:text-base ${win1 ? "font-extrabold" : "font-semibold"}`}>{team1}</span>
+        {name(team1, href1, win1)}
         <TeamCrest src={crest1} name={team1} size="md" />
       </div>
 
@@ -73,7 +88,7 @@ export default function MatchRow({
 
       <div className="flex min-w-0 items-center gap-2">
         <TeamCrest src={crest2} name={team2} size="md" />
-        <span className={`truncate text-sm sm:text-base ${win2 ? "font-extrabold" : "font-semibold"}`}>{team2}</span>
+        {name(team2, href2, win2)}
       </div>
     </div>
   );
