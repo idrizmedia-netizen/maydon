@@ -3,6 +3,7 @@ import Link from "next/link";
 import LeagueBadge from "@/components/LeagueBadge";
 import MatchRow from "@/components/MatchRow";
 import { getGames } from "@/lib/games";
+import { getLeagueLogos } from "@/lib/league-store";
 import { todayTashkent } from "@/lib/format";
 import { FOOTBALL_LEAGUES, GAME_CENTER_ITEMS } from "@/lib/sports-api";
 import { scheduleAutoSync } from "@/lib/auto-sync";
@@ -18,6 +19,7 @@ export const maxDuration = 30; // avtomatik yangilash javobdan keyin ishlaydi
 export default async function LeaguesPage() {
   scheduleAutoSync();
   const todayGames = await getGames(todayTashkent()).catch(() => []);
+  const logos = await getLeagueLogos().catch(() => ({} as Record<string, string>));
 
   const footballLabels = new Set(FOOTBALL_LEAGUES.map((l) => l.label));
   const rows = GAME_CENTER_ITEMS.map((item) => {
@@ -25,6 +27,7 @@ export default async function LeaguesPage() {
     const games = todayGames.filter((g) => g.league === item.filter || g.category === item.filter);
     return {
       ...item,
+      logo: def ? logos[def.key] ?? null : null,
       href: def ? `/oyinlar/ligalar/${def.key}` : `/oyinlar?liga=${encodeURIComponent(item.filter)}`,
       hint: def ? "Jadval · natijalar · o'yinlar" : "Bugungi o'yinlar",
       games,
@@ -41,7 +44,7 @@ export default async function LeaguesPage() {
         href={row.href}
         className="group flex items-center gap-4 rounded-xl border border-line bg-surface p-4 shadow-sm transition hover:-translate-y-0.5 hover:shadow-md"
       >
-        <LeagueBadge short={row.short} color={row.color} size="lg" />
+        <LeagueBadge short={row.short} color={row.color} logo={row.logo} size="lg" />
         <span className="min-w-0 flex-1">
           <span className="block truncate text-base font-extrabold tracking-tight">{row.label}</span>
           <span className="mt-0.5 block truncate text-sm text-muted">{row.sub}</span>
