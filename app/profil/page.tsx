@@ -11,6 +11,10 @@ import ProfileForm from "@/components/ProfileForm";
 import PasswordForm from "@/components/PasswordForm";
 import MyComments from "@/components/MyComments";
 import { userLogoutAction } from "./actions";
+import { toggleFavoriteTeamAction } from "@/app/jamoa/actions";
+import { teamHref } from "@/lib/team-data";
+import { MAX_FAV_TEAMS } from "@/lib/users";
+import TeamCrest from "@/components/TeamCrest";
 
 export const metadata: Metadata = { title: "Profil" };
 export const dynamic = "force-dynamic";
@@ -58,6 +62,34 @@ export default async function ProfilePage() {
         <h2 className="mb-4 font-bold">Profil ma'lumotlari</h2>
         <p className="mb-4 text-sm text-muted">Email: {user.email}</p>
         <ProfileForm nickname={user.nickname} avatar={user.avatar} />
+      </section>
+
+      <section className="rounded border border-line bg-surface p-5">
+        <h2 className="mb-1 font-bold">Sevimli jamoalar</h2>
+        <p className="mb-4 text-sm text-muted">
+          Ko'pi bilan {MAX_FAV_TEAMS} ta. Jamoa sahifasidagi «☆ Sevimli qilish» tugmasi bilan qo'shiladi; ularning o'yinlari bosh sahifada birinchi chiqadi.
+        </p>
+        {(user.favTeams ?? []).length === 0 ? (
+          <p className="text-sm text-muted">
+            Hozircha yo'q. <Link href="/oyinlar/ligalar" className="font-semibold text-accent underline underline-offset-4">Ligalarni ko'ring</Link> va jamoani tanlang.
+          </p>
+        ) : (
+          <ul className="space-y-2">
+            {(user.favTeams ?? []).map((t) => (
+              <li key={t.id} className="flex items-center gap-3">
+                <TeamCrest src={t.crest} name={t.name} size="md" />
+                <Link href={teamHref(t.crest, t.name) ?? `/jamoa/${t.id}`} className="flex-1 truncate font-semibold hover:underline">
+                  {t.name}
+                </Link>
+                <form action={toggleFavoriteTeamAction.bind(null, t.id)}>
+                  <button type="submit" className="text-sm font-semibold text-[#C93B3B] underline underline-offset-4">
+                    Olib tashlash
+                  </button>
+                </form>
+              </li>
+            ))}
+          </ul>
+        )}
       </section>
 
       <section className="rounded border border-line bg-surface p-5">
