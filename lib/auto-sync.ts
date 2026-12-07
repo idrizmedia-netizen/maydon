@@ -1,0 +1,163 @@
+// Avtomatik yangilash: admin tugmalarini bosmasdan o'yinlar, hisoblar, jadvallar o'zi yangilanib turadi.
+//
+// Qanday ishlaydi: tashrifchi o'yinlar bor sahifani ochganda, sahifa javobi yuborilgandan KEYIN
+// (tashrifchi kutmaydi) `after()` ichida eskirgan ma'lumotlar tekshiriladi va kerak bo'lsa API'dan
+// yangilanadi. Har bir manba uchun "qulf" (muddatli hisoblagich) bor, shuning uchun bir vaqtda ko'p
+// tashrifchi kelsa ham API bir marta chaqiriladi va limitlar buzilmaydi:
+//
+//   football-data.org  o'yinlar/hisob     o'yin vaqtida har 3 daqiqada, aks holda har 15 daqiqada (1 so'rov)
+//   liga jadvallari                       har 6 soatda (6 so'rov)
+//   TheSportsDB        Superliga, Yevropa Ligasi, tennis, boks   har 30 daqiqada
+//   API-Sports (MMA)                      har 6 soatda (bepul reja kuniga 100 so'rov beradi)
+//
+// Tashrifchi kam bo'lgan paytlarda kunlik cron (/api/cron/ligalar) ham yangilab turadi.
+
+import { after } from "next/server";
+import { kvIncrEx, kvMget, kvMode, kvSet } from "./kv";
+import { dateTashkent, todayTashkent } from "./format";
+import { getGames } from "./games";
+import { upsertGames } from "./game-sync";
+import { fetchLeagueStandings, fetchRecentMatchesAllLeagues } from "./football-data";
+import { fetchTheSportsDbLeagueGames, fetchTheSportsDbSportGames } from "./thesportsdb";
+import { saveStandings, upsertMatches, type LeagueMatch } from "./league-store";
+import { fetchMmaGamesForDate, FOOTBALL_LEAGUES, type FetchedGame } from "./sports-api";
+
+const LAST_KEY = "auto:last";
+export type AutoSyncSource = "fd" | "st" | "tsdb" | "mma";
+
+async function lock(name: string, ttlSec: number): Promise<boolean> {
+  try {
+    return (await kvIncrEx(`auto:lock:${name}`, ttlSec)) === 1;
+  } catch {
+    return false;
+  }
+}
+
+// Har manba uchun alohida kalit: bir vaqtda ishlagan yangilashlar bir-birining yozuvini buzmaydi.
+async function markDone(source: AutoSyncSource) {
+  await kvSet(`${LAST_KEY}:${source}`, String(Date.now())).catch(() => {});
+}
+
+// Admin sahifasida "oxirgi yangilanish" ko'rsatish uchun.
+export async function getAutoSyncStatus(): Promise<Partial<Record<AutoSyncSource, number>>> {
+  const sources: AutoSyncSource[] = ["fd", "st", "tsdb", "mma"];
+  try {
+    const vals = await kvMget(sources.map((s) => `${LAST_KEY}:${s}`), { fresh: true });
+    const out: Partial<Record<AutoSyncSource, number>> = {};
+    sources.forEach((s, i) => {
+      const n = Number(vals[i]);
+      if (n) out[s] = n;
+    });
+    return out;
+  } catch {
+    return {};
+  }
+}
+
+// Hozir o'yin ketayotgan yoki yaqin (±2.5 soat) bo'lsa, tez-tez yangilash kerak.
+async function gameTimeNow(): Promise<boolean> {
+  const games = await getGames(todayTashkent()).catch(() => []);
+  if (games.some((g) => g.status === "jonli")) return true;
+  const now = new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Tashkent", hour: "2-digit", minute: "2-digit" }).format(new Date());
+  const [nh, nm] = now.split(":").map(Number);
+  const nowMin = nh * 60 + nm;
+  return games.some((g) => {
+    const m = /^(\d{1,2}):(\d{2})$/.exec(g.time);
+    if (!m || g.status === "tugadi") return false;
+    return Math.abs(Number(m[1]) * 60 + Number(m[2]) - nowMin) <= 150;
+  });
+}
+
+export async function syncFootballData(): Promise<boolean> {
+  const ttl = (await gameTimeNow()) ? 180 : 900;
+  if (!(await lock("fd", ttl))) return false;
+
+  const yesterday = dateTashkent(-1);
+  const tomorrow = dateTashkent(1);
+  const res = await fetchRecentMatchesAllLeagues(yesterday, tomorrow);
+  if (!res.ok) return false;
+
+  const perDate = new Map<string, FetchedGame[]>();
+  for (const [key, matches] of Object.entries(res.byLeague)) {
+    const def = FOOTBALL_LEAGUES.find((l) => l.key === key);
+    if (!def) continue;
+    await upsertMatches(key, matches).catch(() => {});
+    for (const m of matches as LeagueMatch[]) {
+      if (m.date < yesterday || m.date > tomorrow) continue;
+      const list = perDate.get(m.date) ?? [];
+      list.push({
+        team1: m.team1,
+        team2: m.team2,
+        time: m.time,
+        status: m.status,
+        score1: m.score1,
+        score2: m.score2,
+        league: def.label,
+        logo1: m.crest1,
+        logo2: m.crest2,
+      });
+      perDate.set(m.date, list);
+    }
+  }
+  for (const [date, games] of perDate) await upsertGames("futbol", games, date);
+  await markDone("fd");
+  return true;
+}
+
+export async function syncStandings(): Promise<boolean> {
+  if (!(await lock("st", 6 * 3600))) return false;
+  for (const def of FOOTBALL_LEAGUES.filter((l) => l.footballDataCode)) {
+    const r = await fetchLeagueStandings(def);
+    if (!r.ok) {
+      if (r.reason === "rate_limited") break;
+      continue;
+    }
+    await saveStandings(def.key, r.tables).catch(() => {});
+  }
+  await markDone("st");
+  return true;
+}
+
+export async function syncOpenSports(): Promise<boolean> {
+  if (!(await lock("tsdb", 1800))) return false;
+  for (const date of [dateTashkent(-1), dateTashkent(0)]) {
+    for (const def of FOOTBALL_LEAGUES.filter((l) => l.source === "thesportsdb")) {
+      const r = await fetchTheSportsDbLeagueGames(def, date);
+      if (r.ok) await upsertGames("futbol", r.games, date);
+      else if (r.reason === "rate_limited") return false;
+    }
+    const tennis = await fetchTheSportsDbSportGames("Tennis", date);
+    if (tennis.ok) await upsertGames("tennis", tennis.games, date);
+    const boxing = await fetchTheSportsDbSportGames("Boxing", date);
+    if (boxing.ok) await upsertGames("boks", boxing.games, date);
+  }
+  await markDone("tsdb");
+  return true;
+}
+
+export async function syncMma(): Promise<boolean> {
+  if (!process.env.API_SPORTS_KEY) return false;
+  if (!(await lock("mma", 6 * 3600))) return false;
+  for (const date of [dateTashkent(-1), dateTashkent(0)]) {
+    const r = await fetchMmaGamesForDate(date);
+    if (r.ok) await upsertGames("mma", r.games, date);
+    else if (r.reason === "rate_limited") return false;
+  }
+  await markDone("mma");
+  return true;
+}
+
+let lastRun = 0;
+
+export async function runAutoSync(): Promise<void> {
+  if (kvMode() === "none") return;
+  // Bir serverda 30 soniyadan tez-tez bazani tekshirmaymiz.
+  if (Date.now() - lastRun < 30_000) return;
+  lastRun = Date.now();
+  await Promise.allSettled([syncFootballData(), syncOpenSports(), syncStandings(), syncMma()]);
+}
+
+// Sahifa ichidan chaqiriladi: javob yuborilgandan keyin yangilashni ishga tushiradi.
+export function scheduleAutoSync(): void {
+  after(() => runAutoSync().catch(() => {}));
+}
