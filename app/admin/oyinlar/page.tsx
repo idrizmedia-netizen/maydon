@@ -3,11 +3,13 @@ import Link from "next/link";
 import { categories } from "@/lib/config";
 import { getGames, type Game } from "@/lib/games";
 import { dateTashkent, formatDate } from "@/lib/format";
-import { addGameAction, deleteGameAction, syncBoxingAction, syncLeagueAction, syncLeagueTablesAction, syncMmaAction, syncTennisAction, updateGameAction } from "./actions";
+import { addGameAction, deleteGameAction, syncBoxingAction, syncLeagueAction, setLeagueLogoAction, syncLeagueTablesAction, syncMmaAction, syncTennisAction, updateGameAction } from "./actions";
 import { getTeamLogos } from "@/lib/team-logo";
 import { FOOTBALL_LEAGUES } from "@/lib/sports-api";
 import { kvMode } from "@/lib/kv";
 import { getAutoSyncStatus } from "@/lib/auto-sync";
+import { getLeagueLogos } from "@/lib/league-store";
+import LeagueBadge from "@/components/LeagueBadge";
 
 const SYNC_REASON_LABEL: Record<string, string> = {
   no_key: "API kaliti sozlanmagan. Vercel → Settings → Environment Variables'ga qo'shing va qayta deploy qiling.",
@@ -51,7 +53,7 @@ const LEAGUE_LABELS: Record<string, string> = {
 };
 
 type Props = {
-  searchParams: Promise<{ kun?: string; sync?: string; league?: string; count?: string; reason?: string; detail?: string }>;
+  searchParams: Promise<{ kun?: string; sync?: string; league?: string; logo?: string; count?: string; reason?: string; detail?: string }>;
 };
 
 export default async function GameCenterPage({ searchParams }: Props) {
@@ -62,6 +64,7 @@ export default async function GameCenterPage({ searchParams }: Props) {
   const logos = await getTeamLogos(games.flatMap((g) => [g.team1, g.team2])).catch(() => ({} as Record<string, string | null>));
 
   const dbMode = kvMode();
+  const leagueLogos = await getLeagueLogos().catch(() => ({} as Record<string, string>));
   const auto = await getAutoSyncStatus();
   const at = (ms?: number) =>
     ms
@@ -143,6 +146,41 @@ export default async function GameCenterPage({ searchParams }: Props) {
           ))}
         </ul>
       </section>
+
+      {sp.logo === "ok" && (
+        <div className="mb-6 rounded border border-[#1B8A4B] bg-[#1B8A4B]/10 px-4 py-3 text-sm font-semibold text-[#1B8A4B]">Liga logotipi saqlandi.</div>
+      )}
+      {sp.logo === "xato" && (
+        <div className="mb-6 rounded border border-[#C93B3B] bg-[#C93B3B]/10 px-4 py-3 text-sm font-semibold text-[#C93B3B]">
+          Logotip manzili noto'g'ri. U https:// bilan boshlanadigan rasm havolasi bo'lishi kerak.
+        </div>
+      )}
+
+      <details className="mb-8 rounded border border-line bg-surface">
+        <summary className="cursor-pointer px-4 py-3 text-sm font-bold">Liga logotiplari (ixtiyoriy)</summary>
+        <div className="space-y-3 border-t border-line p-4">
+          <p className="text-xs text-muted">
+            Logotiplar football-data.org'dan avtomatik olinadi. O'zingizning rasmingizni qo'ymoqchi bo'lsangiz (yoki
+            avtomatik logotip chiqmagan liga uchun, masalan O'zbekiston Superligasi), shaffof fonli PNG/SVG rasmning
+            https:// havolasini kiriting. Bo'sh qoldirib saqlasangiz, avtomatik logotipga qaytadi.
+          </p>
+          {FOOTBALL_LEAGUES.map((l) => (
+            <form key={l.key} action={setLeagueLogoAction.bind(null, l.key)} className="flex flex-wrap items-center gap-3">
+              <LeagueBadge short={l.short} color={l.color} logo={leagueLogos[l.key]} size="md" />
+              <span className="w-44 text-sm font-semibold">{l.label}</span>
+              <input
+                name="url"
+                type="url"
+                placeholder="https://.../logo.png"
+                className="min-w-[14rem] flex-1 rounded border border-line bg-bg px-3 py-2 text-sm"
+              />
+              <button type="submit" className="rounded border border-line bg-bg px-3.5 py-2 text-sm font-semibold hover:bg-line">
+                Saqlash
+              </button>
+            </form>
+          ))}
+        </div>
+      </details>
 
       <div className="mb-8 flex gap-2 border-b border-line">
         {TABS.map((t) => {

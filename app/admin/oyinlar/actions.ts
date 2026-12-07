@@ -20,7 +20,7 @@ import {
   fetchLeagueStandings,
   toLeagueMatch,
 } from "@/lib/football-data";
-import { saveStandings, upsertMatches } from "@/lib/league-store";
+import { saveStandings, setLeagueLogo, upsertMatches } from "@/lib/league-store";
 import { upsertGames } from "@/lib/game-sync";
 import { fetchTheSportsDbLeagueGames, fetchTheSportsDbSportGames } from "@/lib/thesportsdb";
 
@@ -148,7 +148,7 @@ export async function syncLeagueTablesAction(leagueKey: LeagueKey, offset: numbe
 
   const st = await fetchLeagueStandings(def);
   if (!st.ok) return fail(st.reason, st.detail);
-  await saveStandings(leagueKey, st.tables);
+  await saveStandings(leagueKey, st.tables, st.emblem);
 
   const mt = await fetchLeagueSeasonMatches(def);
   if (!mt.ok) return fail(mt.reason, mt.detail);
@@ -195,3 +195,13 @@ export async function syncBoxingAction(offset: number, _formData: FormData) {
 }
 
 export type { SyncFailReason };
+
+// Liga logotipini qo'lda qo'yish (https rasm manzili). Bo'sh qoldirilsa - o'chiriladi va avtomatik logotipga qaytadi.
+export async function setLeagueLogoAction(leagueKey: LeagueKey, formData: FormData) {
+  await requireAdmin();
+  if (!FOOTBALL_LEAGUES.some((l) => l.key === leagueKey)) return;
+  const url = String(formData.get("url") ?? "");
+  const ok = await setLeagueLogo(leagueKey, url);
+  revalidatePath("/oyinlar", "layout");
+  redirect(`/admin/oyinlar?logo=${ok ? "ok" : "xato"}&league=${leagueKey}`);
+}
