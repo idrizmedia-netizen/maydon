@@ -5,6 +5,7 @@ import MatchRow from "@/components/MatchRow";
 import { getGames } from "@/lib/games";
 import { todayTashkent } from "@/lib/format";
 import { FOOTBALL_LEAGUES, GAME_CENTER_ITEMS } from "@/lib/sports-api";
+import { scheduleAutoSync } from "@/lib/auto-sync";
 
 export const metadata: Metadata = {
   title: "Ligalar",
@@ -12,8 +13,10 @@ export const metadata: Metadata = {
   alternates: { canonical: "/oyinlar/ligalar" },
 };
 export const dynamic = "force-dynamic";
+export const maxDuration = 30; // avtomatik yangilash javobdan keyin ishlaydi
 
 export default async function LeaguesPage() {
+  scheduleAutoSync();
   const todayGames = await getGames(todayTashkent()).catch(() => []);
 
   const footballLabels = new Set(FOOTBALL_LEAGUES.map((l) => l.label));
