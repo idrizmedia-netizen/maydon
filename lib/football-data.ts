@@ -16,7 +16,7 @@ import {
   type SyncFailReason,
   type SyncResult,
 } from "./sports-api";
-import { seasonOf, type LeagueMatch, type StandingRow, type StandingTable } from "./league-store";
+import { seasonOf, type LeagueMatch, type Scorer, type StandingRow, type StandingTable } from "./league-store";
 import { shiftDate } from "./format";
 import type { GameStatus } from "./games";
 
@@ -242,4 +242,37 @@ export async function fetchRecentMatchesAllLeagues(
     (byLeague[key] ??= []).push(toLeagueMatch(m));
   }
   return { ok: true, byLeague };
+}
+
+/* ---------- Bombardirlar ---------- */
+
+type FDScorersResponse = {
+  scorers?: {
+    player: { name: string | null };
+    team: FDTeam;
+    playedMatches?: number | null;
+    goals?: number | null;
+    assists?: number | null;
+    penalties?: number | null;
+  }[];
+};
+
+export async function fetchLeagueScorers(def: LeagueDef): Promise<{ ok: true; rows: Scorer[] } | Fail> {
+  if (!def.footballDataCode) return { ok: false, reason: "not_found" };
+  const res = await fdGet<FDScorersResponse>(`/competitions/${def.footballDataCode}/scorers?limit=30`);
+  if (!res.ok) return res;
+  const rows: Scorer[] = (res.data.scorers ?? [])
+    .filter((x) => x.player?.name)
+    .map((x, i) => ({
+      pos: i + 1,
+      player: x.player.name!,
+      team: x.team.shortName || x.team.name || "?",
+      crest: x.team.crest ?? null,
+      played: x.playedMatches ?? null,
+      goals: x.goals ?? 0,
+      assists: x.assists ?? null,
+      penalties: x.penalties ?? null,
+    }));
+  if (rows.length === 0) return { ok: false, reason: "not_found", detail: "Bombardirlar ro'yxati bo'sh" };
+  return { ok: true, rows };
 }

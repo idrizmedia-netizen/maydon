@@ -14,10 +14,13 @@
 
 import type { FetchedGame, LeagueDef, SyncFailReason, SyncResult } from "./sports-api";
 import type { GameStatus } from "./games";
+import { saveTsdbLeagueMeta, type StandingRow } from "./league-store";
 
 const KEY = process.env.THESPORTSDB_KEY || "3";
 
 type TSDBEvent = {
+  idLeague?: string | null;
+  strSeason?: string | null;
   strLeague: string | null;
   strHomeTeam: string | null;
   strAwayTeam: string | null;
@@ -59,6 +62,9 @@ export async function fetchTheSportsDbLeagueGames(def: LeagueDef, date: string):
   const res = await tsdbEventsDay(date, "Soccer");
   if (!res.ok) return res;
   const matched = res.events.filter((e) => def.theSportsDbMatch!.test(e.strLeague ?? ""));
+  // Liga raqami va mavsumni eslab qolamiz: keyin jadvalni shu bilan so'raymiz.
+  const withId = matched.find((e) => e.idLeague && e.strSeason);
+  if (withId) await saveTsdbLeagueMeta(def.key, { id: String(withId.idLeague), season: String(withId.strSeason) }).catch(() => {});
   return { ok: true, games: matched.map((e) => toFetchedGame(e, def.label)) };
 }
 
@@ -108,4 +114,61 @@ function toFetchedGame(e: TSDBEvent, league: string | undefined): FetchedGame {
     score2,
     league,
   };
+}
+
+/* ---------- Liga jadvali ---------- */
+
+type TSDBTableRow = {
+  intRank?: string | null;
+  strTeam?: string | null;
+  strBadge?: string | null;
+  strTeamBadge?: string | null;
+  intPlayed?: string | null;
+  intWin?: string | null;
+  intDraw?: string | null;
+  intLoss?: string | null;
+  intGoalsFor?: string | null;
+  intGoalsAgainst?: string | null;
+  intGoalDifference?: string | null;
+  intPoints?: string | null;
+  strForm?: string | null;
+};
+
+const num = (v: string | null | undefined) => (v !== null && v !== undefined && v !== "" ? Number(v) || 0 : 0);
+
+// Bepul kalitda bu so'rov hamma liga uchun ham ishlamasligi mumkin - shunda jadval yo'q deb hisoblanadi.
+export async function fetchTheSportsDbTable(
+  leagueId: string,
+  season: string
+): Promise<{ ok: true; rows: StandingRow[] } | { ok: false; reason: SyncFailReason; detail?: string }> {
+  try {
+    const res = await fetch(
+      `https://www.thesportsdb.com/api/v1/json/${KEY}/lookuptable.php?l=${encodeURIComponent(leagueId)}&s=${encodeURIComponent(season)}`,
+      { cache: "no-store" }
+    );
+    if (res.status === 429) return { ok: false, reason: "rate_limited" };
+    if (!res.ok) return { ok: false, reason: "http_error", detail: `HTTP ${res.status}` };
+    const json = (await res.json().catch(() => null)) as { table?: TSDBTableRow[] | null } | null;
+    const rows: StandingRow[] = (json?.table ?? [])
+      .filter((r) => r.strTeam)
+      .map((r, i) => ({
+        pos: num(r.intRank) || i + 1,
+        team: r.strTeam!,
+        crest: r.strBadge || r.strTeamBadge || null,
+        played: num(r.intPlayed),
+        won: num(r.intWin),
+        draw: num(r.intDraw),
+        lost: num(r.intLoss),
+        gf: num(r.intGoalsFor),
+        ga: num(r.intGoalsAgainst),
+        gd: num(r.intGoalDifference),
+        points: num(r.intPoints),
+        form: r.strForm || null,
+      }))
+      .sort((a, b) => a.pos - b.pos);
+    if (rows.length === 0) return { ok: false, reason: "not_found", detail: "Jadval bo'sh" };
+    return { ok: true, rows };
+  } catch {
+    return { ok: false, reason: "network_error" };
+  }
 }

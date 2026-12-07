@@ -157,3 +157,47 @@ export async function getDailyLeagueMatches(label: string, daysBack = 30, daysAh
   });
   return out.sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time));
 }
+
+
+/* ---------- Bombardirlar ---------- */
+
+export type Scorer = {
+  pos: number;
+  player: string;
+  team: string;
+  crest: string | null;
+  played: number | null;
+  goals: number;
+  assists: number | null;
+  penalties: number | null;
+};
+export type StoredScorers = { updatedAt: number; rows: Scorer[] };
+
+const scKey = (league: string) => `lg:sc:${league}`;
+
+export async function getScorers(league: string): Promise<StoredScorers | null> {
+  return parse<StoredScorers>(await kvGet(scKey(league)).catch(() => null));
+}
+
+export async function saveScorers(league: string, rows: Scorer[]): Promise<void> {
+  await kvSet(scKey(league), JSON.stringify({ updatedAt: Date.now(), rows } satisfies StoredScorers));
+}
+
+/* ---------- TheSportsDB ligalari (Superliga, Yevropa Ligasi): jadval uchun liga raqami ---------- */
+// Kunlik o'yinlar kelganda TheSportsDB o'yin bilan birga liga raqami (idLeague) va mavsumni ham beradi.
+// Shuni eslab qolamiz, keyin jadvalni shu raqam bilan so'raymiz.
+
+export type TsdbLeagueMeta = { id: string; season: string };
+const tsdbKey = (league: string) => `lg:tsdb:${league}`;
+const savedMeta = new Map<string, string>();
+
+export async function saveTsdbLeagueMeta(league: string, meta: TsdbLeagueMeta): Promise<void> {
+  const value = JSON.stringify(meta);
+  if (savedMeta.get(league) === value) return;
+  savedMeta.set(league, value);
+  await kvSet(tsdbKey(league), value);
+}
+
+export async function getTsdbLeagueMeta(league: string): Promise<TsdbLeagueMeta | null> {
+  return parse<TsdbLeagueMeta>(await kvGet(tsdbKey(league), { fresh: true }).catch(() => null));
+}

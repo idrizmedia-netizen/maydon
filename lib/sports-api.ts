@@ -84,17 +84,18 @@ export type LeagueDef = {
   sub: string; // ligalar sahifasidagi kichik yozuv (davlat/hudud)
   footballDataCode?: string; // football-data.org musobaqa kodi (source: "football-data")
   theSportsDbMatch?: RegExp; // TheSportsDB'dagi strLeague nomiga moslashtirish uchun (source: "thesportsdb")
+  aliases: string[]; // maqola tegi/sarlavhasida shu so'zlar uchrasa, maqola shu ligaga tegishli hisoblanadi
 };
 
 export const FOOTBALL_LEAGUES: LeagueDef[] = [
-  { key: "uzbekistan", label: "O'zbekiston Superligasi", source: "thesportsdb", short: "UZ", color: "#0F8FB8", sub: "O'zbekiston", theSportsDbMatch: /uzbekistan/i },
-  { key: "premier-league", label: "Angliya - Premier Liga", source: "football-data", short: "PL", color: "#4B1D7A", sub: "Angliya", footballDataCode: "PL" },
-  { key: "la-liga", label: "Ispaniya - La Liga", source: "football-data", short: "LL", color: "#D9501E", sub: "Ispaniya", footballDataCode: "PD" },
-  { key: "serie-a", label: "Italiya - Seriya A", source: "football-data", short: "SA", color: "#0A6FB8", sub: "Italiya", footballDataCode: "SA" },
-  { key: "bundesliga", label: "Germaniya - Bundesliga", source: "football-data", short: "BL", color: "#C8102E", sub: "Germaniya", footballDataCode: "BL1" },
-  { key: "ligue-1", label: "Fransiya - Ligue 1", source: "football-data", short: "L1", color: "#1F3A8A", sub: "Fransiya", footballDataCode: "FL1" },
-  { key: "champions-league", label: "UEFA Chempionlar Ligasi", source: "football-data", short: "UCL", color: "#0B1F5C", sub: "Yevropa", footballDataCode: "CL" },
-  { key: "europa-league", label: "UEFA Yevropa Ligasi", source: "thesportsdb", short: "UEL", color: "#E8771A", sub: "Yevropa", theSportsDbMatch: /europa league/i },
+  { key: "uzbekistan", label: "O'zbekiston Superligasi", source: "thesportsdb", short: "UZ", color: "#0F8FB8", sub: "O'zbekiston", theSportsDbMatch: /uzbekistan/i, aliases: ["superliga","o'zbekiston superligasi","uzbekistan super league","o'zbekiston chempionati"] },
+  { key: "premier-league", label: "Angliya - Premier Liga", source: "football-data", short: "PL", color: "#4B1D7A", sub: "Angliya", footballDataCode: "PL", aliases: ["premier liga","premier league","angliya premier ligasi","apl"] },
+  { key: "la-liga", label: "Ispaniya - La Liga", source: "football-data", short: "LL", color: "#D9501E", sub: "Ispaniya", footballDataCode: "PD", aliases: ["la liga","laliga","ispaniya la ligasi","primera"] },
+  { key: "serie-a", label: "Italiya - Seriya A", source: "football-data", short: "SA", color: "#0A6FB8", sub: "Italiya", footballDataCode: "SA", aliases: ["seriya a","serie a","italiya seriya a"] },
+  { key: "bundesliga", label: "Germaniya - Bundesliga", source: "football-data", short: "BL", color: "#C8102E", sub: "Germaniya", footballDataCode: "BL1", aliases: ["bundesliga","germaniya bundesligasi"] },
+  { key: "ligue-1", label: "Fransiya - Ligue 1", source: "football-data", short: "L1", color: "#1F3A8A", sub: "Fransiya", footballDataCode: "FL1", aliases: ["ligue 1","liga 1","fransiya ligue 1"] },
+  { key: "champions-league", label: "UEFA Chempionlar Ligasi", source: "football-data", short: "UCL", color: "#0B1F5C", sub: "Yevropa", footballDataCode: "CL", aliases: ["chempionlar ligasi","champions league","uefa chempionlar ligasi","uefa champions league"] },
+  { key: "europa-league", label: "UEFA Yevropa Ligasi", source: "thesportsdb", short: "UEL", color: "#E8771A", sub: "Yevropa", theSportsDbMatch: /europa league/i, aliases: ["yevropa ligasi","europa league","uefa yevropa ligasi","uefa europa league"] },
 ];
 
 // O'yinlar markazidagi sidebar va "Ligalar" sahifasi uchun umumiy ro'yxat: futbol

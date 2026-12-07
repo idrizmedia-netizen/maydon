@@ -10,7 +10,11 @@ export type StoredUser = {
   passwordHash: string; // hex
   salt: string; // hex
   createdAt: number;
+  favTeams?: FavTeam[]; // sevimli jamoalar (ko'pi bilan 5 ta)
 };
+
+export type FavTeam = { id: number; name: string; crest: string | null };
+export const MAX_FAV_TEAMS = 5;
 
 export type PublicUser = Omit<StoredUser, "passwordHash" | "salt">;
 
@@ -117,4 +121,10 @@ export async function changePassword(id: string, newPassword: string): Promise<v
   if (!u) return;
   const { hash, salt } = await hashPassword(newPassword);
   await kvSet(userKey(id), JSON.stringify({ ...u, passwordHash: hash, salt }));
+}
+
+export async function setFavoriteTeams(userId: string, teams: FavTeam[]): Promise<void> {
+  const u = await getUserById(userId);
+  if (!u) return;
+  await kvSet(userKey(userId), JSON.stringify({ ...u, favTeams: teams.slice(0, MAX_FAV_TEAMS) }));
 }

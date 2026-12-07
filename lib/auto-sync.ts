@@ -6,24 +6,26 @@
 // tashrifchi kelsa ham API bir marta chaqiriladi va limitlar buzilmaydi:
 //
 //   football-data.org  o'yinlar/hisob     o'yin vaqtida har 3 daqiqada, aks holda har 15 daqiqada (1 so'rov)
-//   liga jadvallari                       har 6 soatda (6 so'rov)
+//   liga jadvallari                       har liga uchun 6 soatda bir marta
+//   bombardirlar                          har liga uchun 12 soatda bir marta
+//   TheSportsDB jadvallari (Superliga...) har 6 soatda (liga raqami ma'lum bo'lsa)
 //   TheSportsDB        Superliga, Yevropa Ligasi, tennis, boks   har 30 daqiqada
 //   API-Sports (MMA)                      har 6 soatda (bepul reja kuniga 100 so'rov beradi)
 //
 // Tashrifchi kam bo'lgan paytlarda kunlik cron (/api/cron/ligalar) ham yangilab turadi.
 
 import { after } from "next/server";
-import { kvIncrEx, kvMget, kvMode, kvSet } from "./kv";
+import { kvDel, kvIncrEx, kvMget, kvMode, kvSet } from "./kv";
 import { dateTashkent, todayTashkent } from "./format";
 import { getGames } from "./games";
 import { upsertGames } from "./game-sync";
-import { fetchLeagueStandings, fetchRecentMatchesAllLeagues } from "./football-data";
-import { fetchTheSportsDbLeagueGames, fetchTheSportsDbSportGames } from "./thesportsdb";
-import { saveStandings, upsertMatches, type LeagueMatch } from "./league-store";
+import { fetchLeagueScorers, fetchLeagueStandings, fetchRecentMatchesAllLeagues } from "./football-data";
+import { fetchTheSportsDbLeagueGames, fetchTheSportsDbSportGames, fetchTheSportsDbTable } from "./thesportsdb";
+import { getTsdbLeagueMeta, saveScorers, saveStandings, upsertMatches, type LeagueMatch } from "./league-store";
 import { fetchMmaGamesForDate, FOOTBALL_LEAGUES, type FetchedGame } from "./sports-api";
 
 const LAST_KEY = "auto:last";
-export type AutoSyncSource = "fd" | "st" | "tsdb" | "mma";
+export type AutoSyncSource = "fd" | "st" | "sc" | "tt" | "tsdb" | "mma";
 
 async function lock(name: string, ttlSec: number): Promise<boolean> {
   try {
@@ -40,7 +42,7 @@ async function markDone(source: AutoSyncSource) {
 
 // Admin sahifasida "oxirgi yangilanish" ko'rsatish uchun.
 export async function getAutoSyncStatus(): Promise<Partial<Record<AutoSyncSource, number>>> {
-  const sources: AutoSyncSource[] = ["fd", "st", "tsdb", "mma"];
+  const sources: AutoSyncSource[] = ["fd", "st", "sc", "tt", "tsdb", "mma"];
   try {
     const vals = await kvMget(sources.map((s) => `${LAST_KEY}:${s}`), { fresh: true });
     const out: Partial<Record<AutoSyncSource, number>> = {};
@@ -104,18 +106,67 @@ export async function syncFootballData(): Promise<boolean> {
   return true;
 }
 
+// Limit tugab qolsa, qulf ochiladi - keyingi safar qayta uriniladi. Boshqa xatolarda (masalan tarif bu turnirni
+// bermaydi) qulf saqlanadi, shunda har tashrifda behuda so'rov ketmaydi.
+async function unlockIfTransient(name: string, reason: string) {
+  if (reason === "rate_limited" || reason === "network_error") await kvDel(`auto:lock:${name}`).catch(() => {});
+}
+
+// Daqiqasiga 10 ta so'rov limiti uchun har ishga tushishda eng ko'pi bilan 3 ta liga jadvali yangilanadi;
+// qolganlari keyingi ishga tushishlarda (har liganing o'z qulfi bor).
 export async function syncStandings(): Promise<boolean> {
-  if (!(await lock("st", 6 * 3600))) return false;
+  let done = 0;
   for (const def of FOOTBALL_LEAGUES.filter((l) => l.footballDataCode)) {
+    if (done >= 3) break;
+    if (!(await lock(`st:${def.key}`, 6 * 3600))) continue;
     const r = await fetchLeagueStandings(def);
     if (!r.ok) {
+      await unlockIfTransient(`st:${def.key}`, r.reason);
       if (r.reason === "rate_limited") break;
       continue;
     }
     await saveStandings(def.key, r.tables, r.emblem).catch(() => {});
+    done++;
   }
-  await markDone("st");
-  return true;
+  if (done) await markDone("st");
+  return done > 0;
+}
+
+export async function syncScorers(): Promise<boolean> {
+  let done = 0;
+  for (const def of FOOTBALL_LEAGUES.filter((l) => l.footballDataCode)) {
+    if (done >= 2) break;
+    if (!(await lock(`sc:${def.key}`, 12 * 3600))) continue;
+    const r = await fetchLeagueScorers(def);
+    if (!r.ok) {
+      await unlockIfTransient(`sc:${def.key}`, r.reason);
+      if (r.reason === "rate_limited") break;
+      continue;
+    }
+    await saveScorers(def.key, r.rows).catch(() => {});
+    done++;
+  }
+  if (done) await markDone("sc");
+  return done > 0;
+}
+
+// O'zbekiston Superligasi va Yevropa Ligasi jadvali: liga raqami kunlik o'yinlar kelganda eslab qolingan bo'ladi.
+export async function syncTsdbTables(): Promise<boolean> {
+  let done = 0;
+  for (const def of FOOTBALL_LEAGUES.filter((l) => l.source === "thesportsdb")) {
+    const meta = await getTsdbLeagueMeta(def.key);
+    if (!meta) continue;
+    if (!(await lock(`tt:${def.key}`, 6 * 3600))) continue;
+    const r = await fetchTheSportsDbTable(meta.id, meta.season);
+    if (!r.ok) {
+      await unlockIfTransient(`tt:${def.key}`, r.reason);
+      continue;
+    }
+    await saveStandings(def.key, [{ title: null, rows: r.rows }]).catch(() => {});
+    done++;
+  }
+  if (done) await markDone("tt");
+  return done > 0;
 }
 
 export async function syncOpenSports(): Promise<boolean> {
@@ -154,7 +205,9 @@ export async function runAutoSync(): Promise<void> {
   // Bir serverda 30 soniyadan tez-tez bazani tekshirmaymiz.
   if (Date.now() - lastRun < 30_000) return;
   lastRun = Date.now();
-  await Promise.allSettled([syncFootballData(), syncOpenSports(), syncStandings(), syncMma()]);
+  // Avval o'yinlar (liga raqami shu yerda eslab qolinadi), keyin jadval/bombardirlar.
+  await Promise.allSettled([syncFootballData(), syncOpenSports(), syncMma()]);
+  await Promise.allSettled([syncStandings(), syncScorers(), syncTsdbTables()]);
 }
 
 // Sahifa ichidan chaqiriladi: javob yuborilgandan keyin yangilashni ishga tushiradi.
