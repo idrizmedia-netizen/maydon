@@ -222,9 +222,9 @@ export default function ArticleForm({ initial, today }: { initial: FormInitial; 
         </div>
         <div>
           <label htmlFor="tags" className={labelCls}>
-            Teglar (vergul bilan)
+            Teglar (vergul bilan). Liga yoki jamoa nomini yozsangiz (masalan: Premier Liga, Arsenal), maqola shu liga/jamoa sahifasida chiqadi
           </label>
-          <input id="tags" name="tags" defaultValue={initial.tags} placeholder="taktika, press" className={inputCls} />
+          <input id="tags" name="tags" defaultValue={initial.tags} placeholder="Premier Liga, Arsenal, taktika" className={inputCls} />
         </div>
       </div>
 
