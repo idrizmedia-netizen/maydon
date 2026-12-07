@@ -8,6 +8,7 @@ import { FOOTBALL_LEAGUES, GAME_CENTER_ITEMS } from "@/lib/sports-api";
 import GameDatePicker from "@/components/GameDatePicker";
 import LeagueBadge from "@/components/LeagueBadge";
 import MatchRow from "@/components/MatchRow";
+import { scheduleAutoSync } from "@/lib/auto-sync";
 
 export const metadata: Metadata = {
   title: "O'yinlar markazi",
@@ -21,6 +22,7 @@ export const metadata: Metadata = {
   },
 };
 export const dynamic = "force-dynamic";
+export const maxDuration = 30; // avtomatik yangilash javobdan keyin ishlaydi
 
 const TABS = [
   { offset: -1, label: "Kecha" },
@@ -40,6 +42,7 @@ type Props = { searchParams: Promise<{ kun?: string; liga?: string }> };
 
 export default async function PublicGameCenterPage({ searchParams }: Props) {
   const sp = await searchParams;
+  scheduleAutoSync();
   const date = resolveDate(sp.kun);
   const activeOffset = dayDiff(todayTashkent(), date); // tablardan biriga mos kelsa, o'shani belgilaydi
   const isCustomDate = !TABS.some((t) => t.offset === activeOffset);
