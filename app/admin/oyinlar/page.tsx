@@ -7,6 +7,7 @@ import { addGameAction, deleteGameAction, syncBoxingAction, syncLeagueAction, sy
 import { getTeamLogos } from "@/lib/team-logo";
 import { FOOTBALL_LEAGUES } from "@/lib/sports-api";
 import { kvMode } from "@/lib/kv";
+import { getAutoSyncStatus } from "@/lib/auto-sync";
 
 const SYNC_REASON_LABEL: Record<string, string> = {
   no_key: "API kaliti sozlanmagan. Vercel → Settings → Environment Variables'ga qo'shing va qayta deploy qiling.",
@@ -61,6 +62,17 @@ export default async function GameCenterPage({ searchParams }: Props) {
   const logos = await getTeamLogos(games.flatMap((g) => [g.team1, g.team2])).catch(() => ({} as Record<string, string | null>));
 
   const dbMode = kvMode();
+  const auto = await getAutoSyncStatus();
+  const at = (ms?: number) =>
+    ms
+      ? new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Tashkent", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }).format(new Date(ms))
+      : "hali ishlamagan";
+  const autoRows = [
+    { name: "Futbol o'yinlari va hisob (football-data.org)", when: at(auto.fd), rule: "o'yin vaqtida har 3 daqiqada, aks holda 15 daqiqada" },
+    { name: "Liga jadvallari", when: at(auto.st), rule: "har 6 soatda" },
+    { name: "Superliga, Yevropa Ligasi, tennis, boks (TheSportsDB)", when: at(auto.tsdb), rule: "har 30 daqiqada" },
+    { name: "MMA (API-Sports)", when: at(auto.mma), rule: "har 6 soatda" },
+  ];
   const sources = [
     {
       name: "football-data.org",
@@ -113,6 +125,20 @@ export default async function GameCenterPage({ searchParams }: Props) {
                 {src.covers}
                 <span className={`ml-2 font-semibold ${src.ok ? "text-[#1B8A4B]" : "text-[#C93B3B]"}`}>{src.status}</span>
               </span>
+            </li>
+          ))}
+        </ul>
+
+        <h3 className="mb-2 mt-5 text-sm font-extrabold uppercase tracking-wide text-muted">Avtomatik yangilanish</h3>
+        <p className="mb-2 text-xs text-muted">
+          Tugmalarni bosish shart emas: tashrifchi o'yinlar sahifasini ochganda eskirgan ma'lumotlar o'zi yangilanadi.
+          Oxirgi yangilanish (Toshkent vaqti):
+        </p>
+        <ul className="space-y-1 text-sm">
+          {autoRows.map((r) => (
+            <li key={r.name} className="flex flex-wrap gap-x-3">
+              <span className="min-w-[17rem] font-semibold">{r.name}</span>
+              <span className="text-muted">{r.when} · {r.rule}</span>
             </li>
           ))}
         </ul>
@@ -179,7 +205,7 @@ export default async function GameCenterPage({ searchParams }: Props) {
 
       <div className="mb-6">
         <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted">
-          Avtomatik yuklash ({formatDate(date)})
+          Qo'lda yuklash ({formatDate(date)})
         </p>
         <div className="flex flex-wrap gap-2">
           {FOOTBALL_LEAGUES.map((l) => (

@@ -4,7 +4,7 @@ import { revalidatePath, revalidateTag } from "next/cache";
 import { redirect } from "next/navigation";
 import { cookies } from "next/headers";
 import { SESSION_COOKIE, verifySession } from "@/lib/auth";
-import { addGame, deleteGame, getGames, updateGame, type GameStatus } from "@/lib/games";
+import { addGame, deleteGame, updateGame, type GameStatus } from "@/lib/games";
 import { todayTashkent, dateTashkent } from "@/lib/format";
 import {
   fetchMmaGamesForDate,
@@ -21,6 +21,7 @@ import {
   toLeagueMatch,
 } from "@/lib/football-data";
 import { saveStandings, upsertMatches } from "@/lib/league-store";
+import { upsertGames } from "@/lib/game-sync";
 import { fetchTheSportsDbLeagueGames, fetchTheSportsDbSportGames } from "@/lib/thesportsdb";
 
 async function requireAdmin() {
@@ -89,30 +90,8 @@ export async function deleteGameAction(formData: FormData) {
   revalidatePath("/");
 }
 
-// API'dan olingan o'yinlarni shu kungi (tab'da tanlangan sana) ro'yxatga qo'shadi:
-// nomlari mos keladigan o'yin allaqachon bo'lsa - yangilaydi (hisob/holat/liga),
-// bo'lmasa - yangi qo'shadi.
-async function syncCategory(category: string, fetched: FetchedGame[], date: string): Promise<number> {
-  const existing = await getGames(date);
-  for (const g of fetched) {
-    const match = existing.find(
-      (e) =>
-        e.category === category &&
-        e.team1.toLowerCase() === g.team1.toLowerCase() &&
-        e.team2.toLowerCase() === g.team2.toLowerCase()
-    );
-    // API'ga xos qo'shimcha maydonlar (extId, utcDate...) o'yin yozuviga kirmaydi.
-    const { extId, utcDate, matchday, stage, logo1, logo2, ...game } = g;
-    void extId; void utcDate; void matchday; void stage;
-    const data = { ...game, ...(logo1 ? { logo1 } : {}), ...(logo2 ? { logo2 } : {}), category };
-    if (match) {
-      await updateGame(match.id, data, date);
-    } else {
-      await addGame(data, date);
-    }
-  }
-  return fetched.length;
-}
+// API'dan olingan o'yinlarni shu kungi (tab'da tanlangan sana) ro'yxatga qo'shadi/yangilaydi (lib/game-sync.ts).
+const syncCategory = upsertGames;
 
 // Sync natijasidan keyin admin sahifasiga natija/xato haqida xabar bilan qaytaradi
 // (?sync=ok&league=...&count=... yoki ?sync=err&league=...&reason=...), qaysi tabda
