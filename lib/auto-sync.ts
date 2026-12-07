@@ -112,7 +112,7 @@ export async function syncStandings(): Promise<boolean> {
       if (r.reason === "rate_limited") break;
       continue;
     }
-    await saveStandings(def.key, r.tables).catch(() => {});
+    await saveStandings(def.key, r.tables, r.emblem).catch(() => {});
   }
   await markDone("st");
   return true;

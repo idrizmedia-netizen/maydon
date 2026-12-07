@@ -151,6 +151,7 @@ export async function fetchFootballDataLeagueGames(def: LeagueDef, date: string)
 /* ---------- Liga jadvali ---------- */
 
 type FDStandingsResponse = {
+  competition?: { emblem?: string | null };
   standings: {
     stage?: string;
     type?: string;
@@ -172,14 +173,15 @@ type FDStandingsResponse = {
 };
 
 function groupTitle(group: string | null | undefined): string | null {
-  if (!group) return null;
-  const m = /^GROUP_([A-Z])$/.exec(group);
-  return m ? `${m[1]} guruhi` : group.replace(/_/g, " ");
+  // Faqat haqiqiy guruhlar ("GROUP_A") sarlavha oladi. Oddiy ligada API "Matchday" kabi texnik
+  // nom qaytaradi - uni ko'rsatmaymiz.
+  const m = group ? /^GROUP_([A-Z])$/.exec(group) : null;
+  return m ? `${m[1]} guruhi` : null;
 }
 
 export async function fetchLeagueStandings(
   def: LeagueDef
-): Promise<{ ok: true; tables: StandingTable[] } | Fail> {
+): Promise<{ ok: true; tables: StandingTable[]; emblem: string | null } | Fail> {
   if (!def.footballDataCode) return { ok: false, reason: "not_found" };
   const res = await fdGet<FDStandingsResponse>(`/competitions/${def.footballDataCode}/standings`);
   if (!res.ok) return res;
@@ -204,7 +206,7 @@ export async function fetchLeagueStandings(
     if (rows.length) tables.push({ title: groupTitle(s.group), rows });
   }
   if (tables.length === 0) return { ok: false, reason: "not_found", detail: "Jadval bo'sh" };
-  return { ok: true, tables };
+  return { ok: true, tables, emblem: res.data.competition?.emblem ?? null };
 }
 
 /* ---------- Butun mavsum o'yinlari (natijalar arxivi) ---------- */

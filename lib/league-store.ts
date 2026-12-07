@@ -6,7 +6,8 @@
 //   lg:st:<liga>  -> jadval (oxirgi yangilangan holati)
 //   lg:mt:<liga>  -> o'yinlar ro'yxati (id bo'yicha birlashtiriladi, oxirgi 3 mavsum saqlanadi)
 
-import { kvGet, kvSet } from "./kv";
+import { kvDel, kvGet, kvMget, kvSet } from "./kv";
+import { FOOTBALL_LEAGUES } from "./sports-api";
 import { getGames, type GameStatus } from "./games";
 import { dateTashkent, shiftDate } from "./format";
 
@@ -67,8 +68,42 @@ export async function getStandings(league: string): Promise<StoredStandings | nu
   return parse<StoredStandings>(await kvGet(stKey(league)).catch(() => null));
 }
 
-export async function saveStandings(league: string, tables: StandingTable[]): Promise<void> {
+export async function saveStandings(league: string, tables: StandingTable[], emblem?: string | null): Promise<void> {
   await kvSet(stKey(league), JSON.stringify({ updatedAt: Date.now(), tables } satisfies StoredStandings));
+  if (emblem && /^https:\/\//.test(emblem)) await kvSet(emblemKey(league), emblem);
+}
+
+/* ---------- Liga logotiplari ---------- */
+// Tartib: admin qo'lda qo'ygan logotip > API'dan kelgan emblema > football-data.org'ning standart manzili.
+// Hech biri yuklanmasa, LeagueBadge rangli belgiga qaytadi.
+
+const logoKey = (league: string) => `lg:logo:${league}`; // admin qo'lda
+const emblemKey = (league: string) => `lg:emblem:${league}`; // API'dan
+
+export async function getLeagueLogos(): Promise<Record<string, string>> {
+  const keys = FOOTBALL_LEAGUES.map((l) => l.key as string);
+  const values = await kvMget([...keys.map(logoKey), ...keys.map(emblemKey)]).catch(() => [] as (string | null)[]);
+  const out: Record<string, string> = {};
+  FOOTBALL_LEAGUES.forEach((l, i) => {
+    const manual = values[i];
+    const auto = values[keys.length + i];
+    const fallback = l.footballDataCode ? `https://crests.football-data.org/${l.footballDataCode}.png` : null;
+    const url = manual || auto || fallback;
+    if (url) out[l.key] = url;
+  });
+  return out;
+}
+
+// Admin qo'lda logotip manzilini qo'yadi (bo'sh qiymat - o'chirish). Faqat https.
+export async function setLeagueLogo(league: string, url: string): Promise<boolean> {
+  const clean = url.trim();
+  if (!clean) {
+    await kvDel(logoKey(league));
+    return true;
+  }
+  if (clean.length > 500 || !/^https:\/\/\S+$/.test(clean)) return false;
+  await kvSet(logoKey(league), clean);
+  return true;
 }
 
 export async function getStoredMatches(league: string): Promise<StoredMatches | null> {

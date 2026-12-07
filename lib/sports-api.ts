@@ -101,10 +101,10 @@ export const FOOTBALL_LEAGUES: LeagueDef[] = [
 // ligalari + liga tushunchasi bo'lmagan sport turlari (MMA/Tennis/Boks).
 // `filter` - /oyinlar?liga=... filtrida ishlatiladigan qiymat (futbolda `league`
 // maydoniga, boshqalarida `category`ga mos keladi).
-export type GameCenterItem = { label: string; filter: string; short: string; color: string; sub: string };
+export type GameCenterItem = { label: string; filter: string; short: string; color: string; sub: string; key?: string };
 
 export const GAME_CENTER_ITEMS: GameCenterItem[] = [
-  ...FOOTBALL_LEAGUES.map((l) => ({ label: l.label, filter: l.label, short: l.short, color: l.color, sub: l.sub })),
+  ...FOOTBALL_LEAGUES.map((l) => ({ label: l.label, filter: l.label, short: l.short, color: l.color, sub: l.sub, key: l.key as string })),
   { label: "MMA", filter: "mma", short: "🥋", color: "#6D3FC9", sub: "Jang kechalari" },
   { label: "Tennis", filter: "tennis", short: "🎾", color: "#A16207", sub: "ATP va WTA" },
   { label: "Boks", filter: "boks", short: "🥊", color: "#C93B3B", sub: "Professional boks" },
