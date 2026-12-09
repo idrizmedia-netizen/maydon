@@ -37,8 +37,11 @@ export default async function AdminLayout({ children }: { children: React.ReactN
               <Link href="/admin/migratsiya" className="hover:underline underline-offset-4">
                 Ma'lumotlarni yangilash
               </Link>
-              <Link href="/" target="_blank" className="hover:underline underline-offset-4">
-                Saytni ko'rish
+              <Link
+                href="/"
+                className="inline-flex items-center gap-1.5 rounded bg-hl px-3.5 py-1.5 font-bold text-ink hover:opacity-90"
+              >
+                <span aria-hidden="true">←</span> Asosiy sahifaga
               </Link>
               <form action={logoutAction}>
                 <button type="submit" className="text-[#C93B3B] hover:underline underline-offset-4">
