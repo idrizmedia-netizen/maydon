@@ -151,6 +151,12 @@ Har bir futbol ligasining sahifasi bor: `/oyinlar/ligalar/<liga>` (masalan `/oyi
 **Natijalar** (o'tgan o'yinlar, bazada saqlanadi) va **Kelgusi o'yinlar** ko'rinadi. Jamoa logotiplari football-data.org'ning
 o'zidan keladi (aniq, nom bo'yicha qidirilmaydi).
 
+Avtomatik yangilash (tugmalarni bosish shart emas): tashrifchi bosh sahifa, o'yinlar markazi yoki liga sahifasini ochganda,
+sahifa yuborilgandan keyin eskirgan ma'lumotlar o'zi yangilanadi (`lib/auto-sync.ts`). Football-data o'yinlari/hisoblari o'yin
+vaqtida har 3 daqiqada, aks holda har 15 daqiqada; jadvallar har 6 soatda; TheSportsDB (Superliga, Yevropa Ligasi, tennis, boks)
+har 30 daqiqada; MMA har 6 soatda. Qulflar tufayli ko'p tashrifchi kelsa ham API limiti buzilmaydi. Oxirgi yangilanish vaqti
+admin → O'yinlar markazi sahifasining yuqorisida ko'rinadi. Kunlik cron esa tashrifchi kam paytlar uchun zaxira.
+
 Ma'lumotni to'ldirish:
 1. **Bir marta:** admin paneldagi "📊 Jadval va mavsum natijalari" tugmalarini bosing (har tugma 2 ta so'rov; daqiqasiga 10 ta limit bor, 4-5 tadan keyin 1 daqiqa kuting).
 2. **Har kuni avtomatik:** `vercel.json` dagi cron `/api/cron/ligalar` ni har kuni 03:00 (Toshkent) da chaqiradi: bitta so'rovda hamma ligalarning oxirgi 3 kun / kelgusi 7 kun o'yinlarini va har liga jadvalini yangilaydi.
@@ -158,6 +164,37 @@ Ma'lumotni to'ldirish:
 3. Kunlik "Avtomatik yuklash" tugmalari ham o'yinlarni natijalar arxiviga yozadi.
 
 O'zbekiston Superligasi va Yevropa Ligasi uchun (football-data.org bermaydi) jadval yo'q; natijalar admin kunlik yuklagan o'yinlardan yig'iladi.
+
+### Jamoa sahifalari, bombardirlar, yangiliklar, sevimli jamoa
+
+- **Liga sahifasi** (`/oyinlar/ligalar/<liga>`) bo'limlari: Jadval, Bombardirlar, Natijalar, Kelgusi o'yinlar, Yangiliklar.
+- **Jamoa sahifasi** (`/jamoa/57-arsenal`): jamoaning jadvaldagi o'rni, kelgusi o'yinlari, so'nggi natijalari va yangiliklari.
+  Jamoa football-data.org logotipidagi raqam bilan aniqlanadi, shuning uchun qo'shimcha API so'rovi kerak emas. Jadvaldagi,
+  bombardirlardagi va o'yin qatorlaridagi jamoa nomlari shu sahifaga olib boradi.
+- **Yangiliklarni ligalar/jamoalarga bog'lash:** maqola tegiga liga yoki jamoa nomini yozing (masalan `Premier Liga`, `Arsenal`),
+  maqola shu sahifada chiqadi. Sarlavhada nom (5 va undan ko'p harfli) so'z sifatida uchrasa ham mos keladi. Liga nomlari ro'yxati
+  `lib/sports-api.ts` dagi `aliases` maydonida.
+- **Sevimli jamoa:** kirgan foydalanuvchi jamoa sahifasida «☆ Sevimli qilish» tugmasini bosadi (ko'pi bilan 5 ta). Bosh sahifada
+  «Sevimli jamoalarim» bloki (keyingi va oxirgi o'yin) chiqadi, "Bugungi o'yinlar"da ularning o'yinlari ★ bilan birinchi turadi,
+  profilda ro'yxat va olib tashlash tugmasi bor.
+- **O'zbekiston Superligasi va Yevropa Ligasi jadvali:** TheSportsDB'dan olinadi (liga raqami kunlik o'yinlar kelganda eslab qolinadi).
+  Bepul kalitda bu so'rov hamma liga uchun ishlamasligi mumkin; ishlamasa jadval tabi ko'rinmaydi.
+- **SEO:** liga va jamoa sahifalari sitemap'da; liga sahifasida jadval (ItemList), kelgusi o'yinlar (SportsEvent) va yo'l chizig'i
+  (BreadcrumbList), jamoa sahifasida SportsTeam tuzilgan ma'lumotlari bor.
+
+### Dizayn va yangi bo'limlar
+
+- **Bugungi o'yinlar lentasi** hamma sahifada header tagida: jonli hisob (har daqiqada o'zi yangilanadi), vaqt va natijalar.
+- **Telefonda pastki menyu** (Bosh, O'yinlar, Bashorat, Qidiruv, Profil), sticky header, sarlavhalar uchun Oswald shrifti (kirillni ham qo'llaydi).
+- **Lotin / Кирилл tugmasi** (headerda): sayt matnini brauzerda kirill yozuviga o'giradi (`lib/translit.ts`, `lib/script-dom.ts`). Tanlov
+  brauzerda eslab qolinadi, qidiruv kirillda yozilgan so'rovni ham tushunadi. Xorijiy ismlar (masalan City) har doim ham aniq o'girilmasligi mumkin.
+- **Bashorat o'yini** (`/bashorat`): aniq hisob - 3 ochko, to'g'ri natija - 1 ochko; bashorat o'yin boshlanguncha o'zgartiriladi;
+  "Mening bashoratlarim" va umumiy / oylik reyting. Ochkolar o'yin natijalaridan har safar hisoblanadi.
+- **Telegram kanalga avto-post:** Vercel'da `TELEGRAM_BOT_TOKEN` (@BotFather'dan) va `TELEGRAM_CHANNEL_ID` (`@kanal_nomi` yoki `-100...`) qo'shing,
+  botni kanalga **admin** qiling. Maqola formasidagi «Telegram kanalga yuborish» belgilansa, maqola chop etilganda kanalga rasm, sarlavha
+  va havola bilan joylanadi (bir marta). Ro'yxatdan qayta yuborish ham mumkin.
+- **Admin -> Statistika:** kunlik ko'rishlar va noyob tashrifchilar grafigi, eng ko'p o'qilgan maqolalar, ko'p ochilgan liga va jamoalar.
+  Hisob maqola, liga va jamoa sahifalari ochilishidan olinadi (bir tashrifchi 30 daqiqada bir marta, botlar sanalmaydi).
 
 ## 11. Eski ma'lumotlarni ko'chirish
 
