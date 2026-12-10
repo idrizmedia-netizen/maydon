@@ -27,7 +27,17 @@ const initialState: FormState = { error: null };
 const inputCls = "w-full rounded border border-line bg-surface px-3 py-2.5 text-base";
 const labelCls = "mb-1 block text-sm font-semibold";
 
-export default function ArticleForm({ initial, today }: { initial: FormInitial; today: string }) {
+export default function ArticleForm({
+  initial,
+  today,
+  telegramReady = false,
+  telegramPosted = false,
+}: {
+  initial: FormInitial;
+  today: string;
+  telegramReady?: boolean; // TELEGRAM_BOT_TOKEN va TELEGRAM_CHANNEL_ID sozlangan
+  telegramPosted?: boolean; // bu maqola kanalga allaqachon yuborilgan
+}) {
   const [state, action, pending] = useActionState(saveArticleAction, initialState);
   const [image, setImage] = useState(initial.image ?? "");
   const [media, setMedia] = useState(initial.media ?? "none");
@@ -241,6 +251,25 @@ export default function ArticleForm({ initial, today }: { initial: FormInitial; 
           <span>
             <span className="font-semibold">Qoralama</span>
             <span className="block text-sm text-muted">Belgilansa, maqola saytda ko'rinmaydi.</span>
+          </span>
+        </label>
+        <label className="flex items-start gap-3">
+          <input
+            type="checkbox"
+            name="telegram"
+            defaultChecked={telegramReady && !telegramPosted && !initial.slug}
+            disabled={!telegramReady || telegramPosted}
+            className="mt-1"
+          />
+          <span>
+            <span className="font-semibold">Telegram kanalga yuborish</span>
+            <span className="block text-sm text-muted">
+              {!telegramReady
+                ? "Sozlanmagan: Vercel'da TELEGRAM_BOT_TOKEN va TELEGRAM_CHANNEL_ID qo'shing."
+                : telegramPosted
+                ? "Bu maqola kanalga allaqachon yuborilgan. Qayta yuborish uchun maqolalar ro'yxatidagi tugmadan foydalaning."
+                : "Maqola chop etilganda kanalga rasm, sarlavha va havola bilan joylanadi (faqat bir marta)."}
+            </span>
           </span>
         </label>
       </div>
