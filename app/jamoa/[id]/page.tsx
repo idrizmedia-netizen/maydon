@@ -15,6 +15,8 @@ import { getLeagueLogos } from "@/lib/league-store";
 import { getTeam, parseTeamParam } from "@/lib/team-data";
 import { articleMatches, teamAliases } from "@/lib/tags";
 import { slugify } from "@/lib/slug";
+import { visitorId } from "@/lib/rate-limit";
+import { recordView } from "@/lib/stats";
 import { USER_SESSION_COOKIE, verifyUserSession } from "@/lib/user-auth";
 import { getUserById, MAX_FAV_TEAMS } from "@/lib/users";
 
@@ -55,6 +57,7 @@ export default async function TeamPage({ params }: Props) {
   if (!id) notFound();
   const team = await getTeam(id);
   if (!team) notFound();
+  visitorId().then((v) => recordView(`t:${team.id}`, v)).catch(() => {});
 
   const [articles, logos, userId] = await Promise.all([
     getAllArticles().catch(() => []),
