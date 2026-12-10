@@ -4,17 +4,25 @@ import { getAdminArticles } from "@/lib/articles";
 import { categories, getCategory } from "@/lib/config";
 import { formatDate } from "@/lib/format";
 import { kvMode } from "@/lib/kv";
-import { deleteArticleAction, toggleDraftAction } from "./actions";
+import { deleteArticleAction, sendToTelegramAction, toggleDraftAction } from "./actions";
+import { getPostedSet, telegramConfigured } from "@/lib/telegram";
 
 export const dynamic = "force-dynamic";
 
-type Props = { searchParams: Promise<{ kategoriya?: string; ok?: string }> };
+type Props = { searchParams: Promise<{ kategoriya?: string; ok?: string; tg?: string }> };
 
 const NOTICES: Record<string, { text: string; error?: boolean }> = {
   saqlandi: { text: "Maqola saqlandi. Saytda bir necha soniyada ko'rinadi." },
   ochirildi: { text: "Maqola o'chirildi." },
   yangilandi: { text: "Holati o'zgartirildi." },
   xato: { text: "Amalni bajarib bo'lmadi. Baza ulanganini tekshiring.", error: true },
+};
+
+const TG_NOTICES: Record<string, { text: string; error?: boolean }> = {
+  yuborildi: { text: "Telegram kanalga yuborildi." },
+  oldin: { text: "Bu maqola Telegramga oldin yuborilgan, qayta yuborilmadi." },
+  sozlanmagan: { text: "Telegram sozlanmagan: Vercel'da TELEGRAM_BOT_TOKEN va TELEGRAM_CHANNEL_ID qo'shing.", error: true },
+  xato: { text: "Telegramga yuborib bo'lmadi. Bot kanalga admin qilib qo'shilganini va kanal nomi to'g'riligini tekshiring.", error: true },
 };
 
 export default async function AdminDashboard({ searchParams }: Props) {
@@ -24,6 +32,9 @@ export default async function AdminDashboard({ searchParams }: Props) {
   const filter = getCategory(sp.kategoriya ?? "")?.slug;
   const list = filter ? all.filter((a) => a.category === filter) : all;
   const notice = sp.ok ? NOTICES[sp.ok] : undefined;
+  const tgNotice = sp.tg ? TG_NOTICES[sp.tg] : undefined;
+  const tgReady = telegramConfigured();
+  const posted = tgReady ? await getPostedSet(list.filter((a) => !a.draft).map((a) => a.slug)) : new Set<string>();
 
   const count = (slug: string) => all.filter((a) => a.category === slug).length;
   const tabCls = (active: boolean) =>
@@ -56,6 +67,17 @@ export default async function AdminDashboard({ searchParams }: Props) {
           }`}
         >
           {notice.text}
+        </p>
+      )}
+
+      {tgNotice && (
+        <p
+          role="status"
+          className={`mb-4 rounded border px-4 py-3 text-sm font-semibold ${
+            tgNotice.error ? "border-[#C93B3B] text-[#C93B3B]" : "border-[#1B8A4B] text-[#1B8A4B]"
+          }`}
+        >
+          {tgNotice.text}
         </p>
       )}
 
@@ -126,6 +148,15 @@ export default async function AdminDashboard({ searchParams }: Props) {
                       {a.draft ? "Chop etish" : "Qoralamaga o'tkazish"}
                     </button>
                   </form>
+                  {tgReady && !a.draft && (
+                    <form action={sendToTelegramAction}>
+                      <input type="hidden" name="slug" value={a.slug} />
+                      {posted.has(a.slug) && <input type="hidden" name="force" value="1" />}
+                      <button type="submit" className="underline underline-offset-4">
+                        {posted.has(a.slug) ? "Telegramga qayta yuborish" : "Telegramga yuborish"}
+                      </button>
+                    </form>
+                  )}
                   <form action={deleteArticleAction}>
                     <input type="hidden" name="slug" value={a.slug} />
                     <ConfirmSubmit

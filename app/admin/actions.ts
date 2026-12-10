@@ -8,6 +8,7 @@ import { deleteArticle, getStoredArticle, saveArticle, setDraft, type Kind, type
 import { getCategory } from "@/lib/config";
 import { NOT_CONFIGURED } from "@/lib/kv";
 import { todayTashkent } from "@/lib/format";
+import { postArticleToTelegram, type TelegramResult } from "@/lib/telegram";
 
 export type FormState = { error: string | null };
 
@@ -71,8 +72,9 @@ export async function saveArticleAction(_prev: FormState, formData: FormData): P
     .filter(Boolean)
     .slice(0, 10);
 
+  let savedSlug = slug ?? "";
   try {
-    await saveArticle({
+    savedSlug = await saveArticle({
       slug,
       title,
       excerpt,
@@ -93,7 +95,32 @@ export async function saveArticleAction(_prev: FormState, formData: FormData): P
   }
 
   refreshSite();
-  redirect("/admin?ok=saqlandi");
+
+  // Telegram kanalga yuborish (belgilangan bo'lsa va maqola qoralama bo'lmasa). Xato bo'lsa ham maqola saqlangan.
+  let tg = "";
+  if (formData.get("telegram") === "on" && formData.get("draft") !== "on") {
+    const r = await postArticleToTelegram({ slug: savedSlug, title, excerpt, image, category, tags });
+    tg = telegramStatus(r);
+  }
+  redirect(`/admin?ok=saqlandi${tg ? `&tg=${tg}` : ""}`);
+}
+
+function telegramStatus(r: TelegramResult): string {
+  if (r.ok) return "yuborildi";
+  return r.reason === "already_posted" ? "oldin" : r.reason === "not_configured" ? "sozlanmagan" : "xato";
+}
+
+// Ro'yxatdagi "Telegramga yuborish" tugmasi (qayta yuborish ham shu yerdan)
+export async function sendToTelegramAction(formData: FormData) {
+  await requireAdmin();
+  const slug = text(formData, "slug", 90);
+  const a = slug ? await getStoredArticle(slug) : null;
+  if (!a || a.draft) redirect("/admin?ok=xato");
+  const r = await postArticleToTelegram(
+    { slug: a.slug, title: a.title, excerpt: a.excerpt, image: a.image, category: a.category, tags: a.tags },
+    formData.get("force") === "1"
+  );
+  redirect(`/admin?ok=yangilandi&tg=${telegramStatus(r)}`);
 }
 
 export async function deleteArticleAction(formData: FormData) {
