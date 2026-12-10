@@ -8,6 +8,8 @@ import { formatDate, formatShortDate, todayTashkent } from "@/lib/format";
 import ArticleCard from "@/components/ArticleCard";
 import { getAllArticles } from "@/lib/articles";
 import { siteConfig } from "@/lib/config";
+import { visitorId } from "@/lib/rate-limit";
+import { recordView } from "@/lib/stats";
 import { articleMatches } from "@/lib/tags";
 import { teamHref } from "@/lib/team-data";
 import {
@@ -224,7 +226,12 @@ function ScorersView({ rows }: { rows: Scorer[] }) {
 }
 
 function Empty({ children }: { children: React.ReactNode }) {
-  return <p className="rounded-xl border border-line bg-surface p-6 text-muted">{children}</p>;
+  return (
+    <div className="flex items-start gap-3 rounded-xl border border-dashed border-line bg-surface p-6 text-muted">
+      <span aria-hidden="true" className="text-2xl">⚽</span>
+      <p>{children}</p>
+    </div>
+  );
 }
 
 export default async function LeaguePage({ params, searchParams }: Props) {
@@ -233,6 +240,8 @@ export default async function LeaguePage({ params, searchParams }: Props) {
   scheduleAutoSync();
   const def = FOOTBALL_LEAGUES.find((l) => l.key === liga);
   if (!def) notFound();
+  // Statistika: liga sahifasi ko'rilishi (bir tashrifchi 30 daqiqada bir marta)
+  visitorId().then((v) => recordView(`l:${def.key}`, v)).catch(() => {});
 
   const hasSource = Boolean(def.footballDataCode);
   const shown = Math.min(Math.max(Number(sp.n) || 30, 30), 300);
