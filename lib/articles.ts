@@ -3,6 +3,7 @@ import { remark } from "remark";
 import remarkHtml from "remark-html";
 import { getCategory } from "./config";
 import { getCommentCounts } from "./comments";
+import { recordDayCounts } from "./stats";
 import { kvDel, kvGet, kvIncr, kvIncrEx, kvMget, kvMode, kvSadd, kvSet, kvSmembers, kvSrem } from "./kv";
 import { SEED_ARTICLES } from "./seed";
 import { slugify } from "./slug";
@@ -92,7 +93,10 @@ export async function incrementViews(slug: string, visitor: string | null): Prom
   if (kvMode() === "none" || !visitor) return;
   try {
     const first = await kvIncrEx(`vw:${slug}:${visitor}`, 60 * 30);
-    if (first === 1) await kvIncr(viewsKey(slug));
+    if (first === 1) {
+      await kvIncr(viewsKey(slug));
+      await recordDayCounts(`a:${slug}`, visitor); // kunlik statistika (admin -> Statistika)
+    }
   } catch {
     /* ko'rishlar soni muhim emas */
   }

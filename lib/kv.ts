@@ -307,6 +307,22 @@ export async function kvHsetMany(key: string, entries: Record<string, string>): 
   throw new Error(NOT_CONFIGURED);
 }
 
+// Hash maydonidagi sonni atomik oshiradi (statistika hisoblagichlari uchun). Ulanmagan bo'lsa jim o'tadi.
+export async function kvHincr(key: string, field: string, by = 1): Promise<number> {
+  const mode = kvMode();
+  if (mode === "redis") return Number(await redisExec(["HINCRBY", key, field, by])) || 0;
+  if (mode === "file") {
+    return fileTx((data) => {
+      const o = parseObj(data[key]);
+      const next = (Number(o[field]) || 0) + by;
+      o[field] = String(next);
+      data[key] = JSON.stringify(o);
+      return next;
+    });
+  }
+  return 0;
+}
+
 export async function kvHdel(key: string, field: string): Promise<void> {
   const mode = kvMode();
   if (mode === "redis") {
