@@ -4,7 +4,9 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import ArticleCard from "@/components/ArticleCard";
 import Comments from "@/components/Comments";
-import PitchPanel from "@/components/PitchPanel";
+import CoverPanel from "@/components/CoverPanel";
+import ReadingProgress from "@/components/ReadingProgress";
+import ShareButtons from "@/components/ShareButtons";
 import { getAllArticles, getArticle, getRelated, incrementViews } from "@/lib/articles";
 import { formatDate, formatViews } from "@/lib/format";
 import { getCategory, siteConfig } from "@/lib/config";
@@ -74,15 +76,21 @@ export default async function ArticlePage({ params }: Props) {
         dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd).replace(/</g, "\\u003c") }}
       />
 
-      <PitchPanel color={cat?.color ?? "#1B8A4B"}>
-        <div className="flex min-h-[260px] flex-col justify-end p-6 sm:min-h-[320px] sm:p-10">
+      <ReadingProgress targetId="maqola-matni" />
+
+      <CoverPanel
+        image={article.image && article.media !== "video" ? article.image : undefined}
+        color={cat?.color ?? "#1B8A4B"}
+        sizes="(min-width: 1152px) 1152px, 100vw"
+      >
+        <div className="flex min-h-[300px] flex-col justify-end p-6 sm:min-h-[400px] sm:p-10">
           <Link
             href={`/kategoriya/${article.category}`}
-            className="mb-4 inline-block w-fit rounded bg-white px-2.5 py-1 text-sm font-semibold text-[#0f1b2d] hover:underline"
+            className="mb-4 inline-block w-fit rounded-full bg-white px-3 py-1 text-sm font-bold text-[#0f1b2d] hover:underline"
           >
             {cat?.name}
           </Link>
-          <h1 className="max-w-3xl text-3xl font-extrabold leading-[1.1] tracking-tight text-white sm:text-5xl">
+          <h1 className="max-w-3xl text-3xl font-bold leading-[1.1] text-white sm:text-5xl">
             {article.title}
           </h1>
           <div className="mt-4 flex flex-wrap gap-x-5 gap-y-1 text-sm text-white/85">
@@ -95,7 +103,7 @@ export default async function ArticlePage({ params }: Props) {
             <span>{formatViews(article.views)} ko'rishlar</span>
           </div>
         </div>
-      </PitchPanel>
+      </CoverPanel>
 
       <div className="mt-10">
         {article.excerpt && (
@@ -114,20 +122,7 @@ export default async function ArticlePage({ params }: Props) {
           </div>
         )}
 
-        {article.image && article.media !== "video" && (
-          <div className="relative mt-8 aspect-[16/9] w-full max-w-3xl overflow-hidden rounded">
-            <Image
-              src={article.image}
-              alt=""
-              fill
-              priority
-              sizes="(min-width: 1024px) 768px, 100vw"
-              className="object-cover"
-            />
-          </div>
-        )}
-
-        <div className="article-body mt-8" dangerouslySetInnerHTML={{ __html: article.html }} />
+        <div id="maqola-matni" className="article-body mt-8" dangerouslySetInnerHTML={{ __html: article.html }} />
 
         {article.tags.length > 0 && (
           <ul className="mt-8 flex flex-wrap gap-2">
@@ -139,20 +134,12 @@ export default async function ArticlePage({ params }: Props) {
           </ul>
         )}
 
-        <div className="mt-8 flex max-w-[68ch] flex-wrap items-center gap-x-5 gap-y-2 border-y border-line py-4 text-sm font-semibold">
-          <span className="text-muted">Ulashish:</span>
-          <a className="underline underline-offset-4" target="_blank" rel="noopener noreferrer"
-             href={`https://t.me/share/url?url=${enc(url)}&text=${enc(article.title)}`}>Telegram</a>
-          <a className="underline underline-offset-4" target="_blank" rel="noopener noreferrer"
-             href={`https://www.facebook.com/sharer/sharer.php?u=${enc(url)}`}>Facebook</a>
-          <a className="underline underline-offset-4" target="_blank" rel="noopener noreferrer"
-             href={`https://twitter.com/intent/tweet?url=${enc(url)}&text=${enc(article.title)}`}>X</a>
-        </div>
+        <ShareButtons url={url} title={article.title} />
       </div>
 
       {related.length > 0 && (
         <section className="mt-14" aria-labelledby="oxshash">
-          <h2 id="oxshash" className="mb-4 border-b-[3px] border-hl pb-2 text-2xl font-extrabold tracking-tight">
+          <h2 id="oxshash" className="section-title mb-5">
             Yana o'qing
           </h2>
           <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
