@@ -9,7 +9,8 @@ export default function Nav() {
 
   const items = [
     { href: "/", label: "Bosh sahifa", color: "var(--ink)", active: pathname === "/" },
-    { href: "/oyinlar", label: "O'yinlar", color: "var(--ink)", active: pathname === "/oyinlar" },
+    { href: "/oyinlar", label: "O'yinlar", color: "var(--ink)", active: pathname === "/oyinlar" || pathname.startsWith("/oyinlar/") || pathname.startsWith("/jamoa/") },
+    { href: "/bashorat", label: "Bashorat", color: "var(--hl)", active: pathname.startsWith("/bashorat") },
     ...categories.map((c) => ({
       href: `/kategoriya/${c.slug}`,
       label: c.name,
@@ -28,7 +29,7 @@ export default function Nav() {
             <Link
               href={item.href}
               aria-current={item.active ? "page" : undefined}
-              className={`block border-b-[3px] px-3 py-3 text-[0.95rem] font-semibold ${
+              className={`block border-b-[3px] px-3 py-3 font-display text-base font-semibold uppercase tracking-wide ${
                 item.active ? "text-ink" : "border-transparent text-muted hover:text-ink"
               }`}
               style={item.active ? { borderBottomColor: item.color } : undefined}

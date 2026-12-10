@@ -18,7 +18,7 @@ export default function FavoriteTeams({ briefs }: { briefs: TeamBrief[] }) {
   if (briefs.length === 0) return null;
   return (
     <section aria-labelledby="sevimli-jamoalar">
-      <h2 id="sevimli-jamoalar" className="mb-4 flex items-center gap-2 border-b-[3px] border-hl pb-2 text-xl font-extrabold tracking-tight">
+      <h2 id="sevimli-jamoalar" className="section-title mb-5">
         Sevimli jamoalarim <span aria-hidden="true">★</span>
       </h2>
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">

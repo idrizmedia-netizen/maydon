@@ -44,10 +44,10 @@ export default function Footer() {
   const socialLinks = Object.entries(siteConfig.social).filter(([, url]) => url);
 
   return (
-    <footer className="mt-12 border-t border-line bg-surface">
+    <footer className="mt-12 border-t-4 border-hl bg-surface">
       <div className="mx-auto grid max-w-6xl gap-8 px-4 py-10 sm:grid-cols-3 sm:px-6">
         <div>
-          <p className="text-lg font-extrabold tracking-tight">{siteConfig.name}</p>
+          <p className="font-display text-3xl font-bold uppercase tracking-wider">{siteConfig.name}</p>
           <p className="mt-2 max-w-sm text-sm leading-relaxed text-muted">{siteConfig.description}</p>
           {socialLinks.length > 0 && (
             <div className="mt-4 flex gap-2">
@@ -69,7 +69,7 @@ export default function Footer() {
         </div>
 
         <nav aria-label="Kategoriyalar (pastki)">
-          <p className="text-sm font-semibold text-muted">Kategoriyalar</p>
+          <p className="font-display text-sm font-bold uppercase tracking-wider text-muted">Kategoriyalar</p>
           <ul className="mt-2 grid grid-cols-2 gap-x-4 gap-y-1.5 text-sm">
             {categories.map((c) => (
               <li key={c.slug}>
@@ -82,11 +82,21 @@ export default function Footer() {
         </nav>
 
         <nav aria-label="Sahifalar (pastki)">
-          <p className="text-sm font-semibold text-muted">Sahifalar</p>
+          <p className="font-display text-sm font-bold uppercase tracking-wider text-muted">Sahifalar</p>
           <ul className="mt-2 space-y-1.5 text-sm">
             <li>
               <Link href="/oyinlar" className="hover:underline">
                 O'yinlar markazi
+              </Link>
+            </li>
+            <li>
+              <Link href="/oyinlar/ligalar" className="hover:underline">
+                Ligalar va jadvallar
+              </Link>
+            </li>
+            <li>
+              <Link href="/bashorat" className="hover:underline">
+                Bashorat o'yini
               </Link>
             </li>
             <li>
@@ -103,6 +113,11 @@ export default function Footer() {
               <Link href="/qidiruv" className="hover:underline">
                 Qidiruv
               </Link>
+            </li>
+            <li>
+              <a href="/feed.xml" className="hover:underline">
+                RSS
+              </a>
             </li>
           </ul>
         </nav>

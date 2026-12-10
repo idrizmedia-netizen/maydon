@@ -1,5 +1,6 @@
 "use client";
 
+import { cyrillicToLatin, hasCyrillic } from "@/lib/translit";
 import { useMemo, useState } from "react";
 import ArticleCard from "./ArticleCard";
 
@@ -19,7 +20,8 @@ function normalize(s: string) {
 
 export default function SearchClient({ items }: { items: Item[] }) {
   const [query, setQuery] = useState("");
-  const q = normalize(query);
+  // Kirillda yozilgan so'rov lotinga o'giriladi (maqolalar lotinda saqlanadi, sahifada esa kirillga o'giriladi)
+  const q = normalize(hasCyrillic(query) ? cyrillicToLatin(query) : query);
 
   const results = useMemo(() => {
     if (!q) return [];

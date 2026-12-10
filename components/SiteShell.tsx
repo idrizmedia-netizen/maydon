@@ -2,14 +2,17 @@
 
 import { usePathname } from "next/navigation";
 import type { ReactNode } from "react";
+import BottomNav from "./BottomNav";
 
-// Ochiq saytda header/footer ko'rsatadi, admin panelda o'z dizayni bor, shuning uchun ularni yashiradi.
+// Ochiq saytda header/lenta/footer ko'rsatadi, admin panelda o'z dizayni bor, shuning uchun ularni yashiradi.
 export default function SiteShell({
   header,
+  ticker,
   footer,
   children,
 }: {
   header: ReactNode;
+  ticker?: ReactNode;
   footer: ReactNode;
   children: ReactNode;
 }) {
@@ -25,10 +28,12 @@ export default function SiteShell({
         Asosiy tarkibga o'tish
       </a>
       {header}
+      {ticker}
       <main id="asosiy" className="mx-auto w-full max-w-6xl flex-1 px-4 py-8 sm:px-6">
         {children}
       </main>
-      {footer}
+      <div className="pb-16 md:pb-0">{footer}</div>
+      <BottomNav />
     </>
   );
 }
