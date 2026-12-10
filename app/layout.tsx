@@ -1,10 +1,26 @@
 import type { Metadata, Viewport } from "next";
+import { Inter, Oswald } from "next/font/google";
 import "./globals.css";
 import Header from "@/components/Header";
 import Footer from "@/components/Footer";
 import PwaRegister from "@/components/PwaRegister";
 import SiteShell from "@/components/SiteShell";
+import ScoreTicker from "@/components/ScoreTicker";
 import { siteConfig } from "@/lib/config";
+
+// Sarlavhalar uchun kuchli sport shrifti (kirill ham bor), matn uchun o'qishga qulay shrift.
+const display = Oswald({
+  subsets: ["latin", "latin-ext", "cyrillic", "cyrillic-ext"],
+  variable: "--font-display",
+  display: "swap",
+});
+const body = Inter({
+  subsets: ["latin", "latin-ext", "cyrillic", "cyrillic-ext"],
+  variable: "--font-body",
+  display: "swap",
+});
+
+export const maxDuration = 30; // o'yinlarni avtomatik yangilash javobdan keyin ishlaydi
 
 export const metadata: Metadata = {
   metadataBase: new URL(siteConfig.url),
@@ -46,14 +62,28 @@ try {
 } catch (e) {}
 `;
 
+// Kirill alifbosi tanlangan bo'lsa: sahifa o'girilguncha qisqa vaqt yashiriladi (lotin matn ko'rinib qolmasligi uchun).
+// Ishonch uchun 2.5 soniyadan keyin baribir ko'rsatiladi.
+const scriptInit = `
+try {
+  if (localStorage.getItem('script') === 'kirill') {
+    var d = document.documentElement;
+    d.setAttribute('data-script', 'kirill');
+    d.lang = 'uz-Cyrl';
+    setTimeout(function () { d.setAttribute('data-script-ready', ''); }, 2500);
+  }
+} catch (e) {}
+`;
+
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="uz" suppressHydrationWarning>
+    <html lang="uz" className={`${display.variable} ${body.variable}`} suppressHydrationWarning>
       <head>
         <script dangerouslySetInnerHTML={{ __html: themeScript }} />
+        <script dangerouslySetInnerHTML={{ __html: scriptInit }} />
       </head>
       <body className="flex min-h-screen flex-col">
-        <SiteShell header={<Header />} footer={<Footer />}>
+        <SiteShell header={<Header />} ticker={<ScoreTicker />} footer={<Footer />}>
           {children}
         </SiteShell>
         <PwaRegister />

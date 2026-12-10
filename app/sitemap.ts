@@ -13,6 +13,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   return [
     { url: base, lastModified: new Date(), changeFrequency: "daily", priority: 1 },
     { url: `${base}/oyinlar`, changeFrequency: "hourly" as const, priority: 0.8 },
+    { url: `${base}/bashorat`, changeFrequency: "daily" as const, priority: 0.6 },
     { url: `${base}/oyinlar/ligalar`, changeFrequency: "daily" as const, priority: 0.7 },
     ...FOOTBALL_LEAGUES.map((l) => ({
       url: `${base}/oyinlar/ligalar/${l.key}`,

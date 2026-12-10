@@ -1,7 +1,8 @@
 import Link from "next/link";
 import ArticleCard from "@/components/ArticleCard";
 import GamesWidget from "@/components/GamesWidget";
-import PitchPanel from "@/components/PitchPanel";
+import CoverPanel from "@/components/CoverPanel";
+import ArticleRow from "@/components/ArticleRow";
 import { getAllArticles, getArticlesByMedia, getMostViewed } from "@/lib/articles";
 import { getGames } from "@/lib/games";
 import { formatDate, formatViews } from "@/lib/format";
@@ -70,16 +71,24 @@ export default async function HomePage() {
 
       {/* Tahririyat tanlovi */}
       <section aria-labelledby="tahririyat">
-        <h1 id="tahririyat" className="mb-4 flex items-center gap-2 border-b-[3px] border-hl pb-2 text-xl font-extrabold tracking-tight">
+        <h1 id="tahririyat" className="section-title mb-5">
           Tahririyat tanlovi <span aria-hidden="true">⭐</span>
         </h1>
         <div className="grid gap-8 lg:grid-cols-3">
-          <PitchPanel color={leadCat?.color ?? "#1B8A4B"} className="group lg:col-span-2">
-            <div className="flex min-h-[340px] flex-col justify-end p-6 sm:min-h-[420px] sm:p-10">
-              <span className="mb-4 inline-block w-fit rounded bg-white px-2.5 py-1 text-sm font-semibold text-[#0f1b2d]">
+          <CoverPanel
+            image={lead.image}
+            color={leadCat?.color ?? "#1B8A4B"}
+            className="lg:col-span-2"
+            sizes="(min-width: 1024px) 66vw, 100vw"
+          >
+            <div className="flex min-h-[360px] flex-col justify-end p-6 sm:min-h-[460px] sm:p-10">
+              <span
+                className="mb-4 inline-block w-fit rounded-full px-3 py-1 text-xs font-bold uppercase tracking-wide text-white"
+                style={{ backgroundColor: leadCat?.color ?? "#1B8A4B" }}
+              >
                 {leadCat?.name}
               </span>
-              <h2 className="text-3xl font-extrabold leading-[1.1] tracking-tight text-white sm:text-5xl">
+              <h2 className="text-3xl font-bold leading-[1.1] text-white sm:text-5xl">
                 <Link
                   href={`/yangilik/${lead.slug}`}
                   className="after:absolute after:inset-0 group-hover:underline group-hover:decoration-[3px] group-hover:underline-offset-8"
@@ -92,41 +101,19 @@ export default async function HomePage() {
               )}
               <p className="mt-4 text-sm text-white/80">{formatDate(lead.date)}</p>
             </div>
-          </PitchPanel>
+          </CoverPanel>
 
           <aside className="space-y-6">
             {games.length > 0 && <GamesWidget games={games} favIds={favs.map((f) => f.id)} />}
             {pickList.length > 0 && (
               <div aria-labelledby="tanlov-royxat">
-                <h3 id="tanlov-royxat" className="border-b border-line pb-2 text-sm font-semibold uppercase tracking-wide text-muted">
+                <h3 id="tanlov-royxat" className="mb-1 border-b border-line pb-2 text-sm font-semibold uppercase tracking-wide text-muted">
                   Yana tanlangan maqolalar
                 </h3>
                 <ol>
-                  {pickList.map((a) => {
-                    const c = getCategory(a.category);
-                    return (
-                      <li key={a.slug} className="relative border-b border-line py-3">
-                        <div className="flex items-center gap-2 text-xs text-muted">
-                          <span
-                            className="inline-block h-2 w-2 rounded-full"
-                            style={{ backgroundColor: c?.color }}
-                            aria-hidden="true"
-                          />
-                          <span>{c?.name}</span>
-                          <time dateTime={a.date} className="ml-auto">
-                            {formatDate(a.date)}
-                          </time>
-                          {a.commentCount > 0 && <span>💬 {a.commentCount}</span>}
-                        </div>
-                        <Link
-                          href={`/yangilik/${a.slug}`}
-                          className="mt-1 block text-[0.95rem] font-bold leading-snug after:absolute after:inset-0 hover:underline hover:underline-offset-4"
-                        >
-                          {a.title}
-                        </Link>
-                      </li>
-                    );
-                  })}
+                  {pickList.map((a) => (
+                    <ArticleRow key={a.slug} article={a} />
+                  ))}
                 </ol>
               </div>
             )}
@@ -137,8 +124,8 @@ export default async function HomePage() {
       {/* Qaynoq yangiliklar */}
       {hot.length > 0 && (
         <section aria-labelledby="qaynoq">
-          <div className="mb-4 flex items-end justify-between border-b-[3px] border-hl pb-2">
-            <h2 id="qaynoq" className="flex items-center gap-2 text-xl font-extrabold tracking-tight">
+          <div className="mb-5 flex items-end justify-between">
+            <h2 id="qaynoq" className="section-title">
               Qaynoq yangiliklar <span aria-hidden="true">🔥</span>
             </h2>
             <Link href="/qidiruv" className="text-sm font-semibold text-accent underline underline-offset-4">
@@ -179,7 +166,7 @@ export default async function HomePage() {
 
       {/* So'nggi xabarlar */}
       <section aria-labelledby="songgi">
-        <h2 id="songgi" className="mb-4 border-b-[3px] border-hl pb-2 text-xl font-extrabold tracking-tight">
+        <h2 id="songgi" className="section-title mb-5">
           So'nggi xabarlar
         </h2>
         <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
@@ -194,8 +181,8 @@ export default async function HomePage() {
         <section className="grid gap-10 lg:grid-cols-2">
           {videos.length > 0 && (
             <div aria-labelledby="kun-videosi">
-              <div className="mb-4 flex items-end justify-between border-b-[3px] border-hl pb-2">
-                <h2 id="kun-videosi" className="flex items-center gap-2 text-xl font-extrabold tracking-tight">
+              <div className="mb-5 flex items-end justify-between">
+                <h2 id="kun-videosi" className="section-title">
                   Kun videosi <span aria-hidden="true">▶</span>
                 </h2>
                 <Link href="/video" className="text-sm font-semibold text-accent underline underline-offset-4">
@@ -211,8 +198,8 @@ export default async function HomePage() {
           )}
           {photos.length > 0 && (
             <div aria-labelledby="kun-fotosi">
-              <div className="mb-4 flex items-end justify-between border-b-[3px] border-hl pb-2">
-                <h2 id="kun-fotosi" className="flex items-center gap-2 text-xl font-extrabold tracking-tight">
+              <div className="mb-5 flex items-end justify-between">
+                <h2 id="kun-fotosi" className="section-title">
                   Kun fotosi <span aria-hidden="true">📷</span>
                 </h2>
                 <Link href="/photo" className="text-sm font-semibold text-accent underline underline-offset-4">
