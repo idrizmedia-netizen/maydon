@@ -56,9 +56,9 @@ export async function runDiagnostics(date: string): Promise<Probe[]> {
     probe("ESPN: tennis ATP", `${espn}/tennis/atp/scoreboard?dates=${r}`, eventsCount),
     probe("ESPN: tennis WTA", `${espn}/tennis/wta/scoreboard?dates=${r}`, eventsCount),
     probe("ESPN: MMA (UFC)", `${espn}/mma/ufc/scoreboard?dates=${r}`, eventsCount),
-    probe("TheSportsDB: kalit 3 (futbol)", tsdb("3"), eventsCount),
+    probe("TheSportsDB: eski kalit 3 (o'chirilgan, taqqoslash uchun)", tsdb("3"), eventsCount),
     probe("TheSportsDB: kalit 123 (futbol)", tsdb("123"), eventsCount),
-    probe("TheSportsDB: boks", `https://www.thesportsdb.com/api/v1/json/${customTsdb || "3"}/eventsday.php?d=${date}&s=Boxing`, eventsCount),
+    probe("TheSportsDB: boks", `https://www.thesportsdb.com/api/v1/json/${customTsdb || "123"}/eventsday.php?d=${date}&s=Boxing`, eventsCount),
   ];
   if (customTsdb) jobs.push(probe("TheSportsDB: sizning kalitingiz", tsdb(customTsdb), eventsCount, UA, tsdb("***")));
   if (fdToken) {

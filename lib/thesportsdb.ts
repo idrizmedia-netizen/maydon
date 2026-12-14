@@ -1,7 +1,7 @@
 // TheSportsDB orqali football-data.org qamramaydigan turnirlarni olish:
 // O'zbekiston Superligasi va UEFA Yevropa Ligasi.
 //
-// Bepul, ochiq test kaliti ("3") ishlatiladi - ro'yxatdan o'tish shart emas, lekin
+// Bepul, ochiq test kaliti ("123") ishlatiladi - ro'yxatdan o'tish shart emas, lekin
 // limit past (~30 so'rov/daqiqa umumiy). Xohlasangiz patreon.com/thesportsdb orqali
 // shaxsiy bepul/pullik kalit olib, Vercel'da THESPORTSDB_KEY qilib qo'yishingiz mumkin -
 // shunda limit yuqoriroq bo'ladi.
@@ -17,8 +17,9 @@ import type { GameStatus } from "./games";
 import { saveTsdbLeagueMeta, type StandingRow } from "./league-store";
 
 const CUSTOM_KEY = process.env.THESPORTSDB_KEY;
-// Shaxsiy kalit bo'lmasa, ochiq test kalitlari ketma-ket sinab ko'riladi (biri 403 bersa, ikkinchisi).
-const KEYS = CUSTOM_KEY ? [CUSTOM_KEY] : ["3", "123"];
+// Shaxsiy kalit bo'lmasa, ochiq test kaliti "123" ishlatiladi. Eski "3" kaliti TheSportsDB tomonidan
+// butunlay o'chirilgan (403 qaytaradi), shuning uchun u endi sinalmaydi.
+const KEYS = CUSTOM_KEY ? [CUSTOM_KEY] : ["123"];
 const KEY = KEYS[0];
 const HEADERS = { "User-Agent": "Mozilla/5.0 (compatible; MaydonBot/1.0)", Accept: "application/json" };
 
