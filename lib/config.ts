@@ -5,7 +5,11 @@ export const siteConfig = {
   tagline: "Sport yangiliklari va tahlillar",
   description:
     "O'zbek tilida sport yangiliklari: futbol, boks, kurash, tennis, MMA va boshqa sport turlari bo'yicha maqolalar.",
-  url: (process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000").replace(/\/$/, ""),
+  // Sayt manzili: avval NEXT_PUBLIC_SITE_URL, bo'lmasa Vercel'ning o'z production domeni, oxirida lokal manzil.
+  url: (
+    process.env.NEXT_PUBLIC_SITE_URL ||
+    (process.env.VERCEL_PROJECT_PRODUCTION_URL ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}` : "http://localhost:3000")
+  ).replace(/\/$/, ""),
   // Har birini to'ldiring - bo'sh qoldirilsa, ijtimoiy tarmoq tugmasi ko'rinmaydi.
   social: {
     telegram: "", // https://t.me/kanal_nomi

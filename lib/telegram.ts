@@ -74,6 +74,14 @@ export async function postArticleToTelegram(a: TelegramArticle, force = false): 
   if (!force && (await isPostedToTelegram(a.slug))) return { ok: false, reason: "already_posted" };
 
   const url = `${siteConfig.url}/yangilik/${a.slug}`;
+  // Telegram lokal manzillarni (localhost) qabul qilmaydi: havola tugmasi va rasm ishlamaydi.
+  if (/^https?:\/\/(localhost|127\.|0\.0\.0\.0)/i.test(siteConfig.url)) {
+    return {
+      ok: false,
+      reason: "telegram_error",
+      detail: `Sayt manzili lokal (${siteConfig.url}). Vercel'da NEXT_PUBLIC_SITE_URL ni sayt manziliga o'rnating.`,
+    };
+  }
   const chat_id = cleanChannelId(process.env.TELEGRAM_CHANNEL_ID);
   const reply_markup = { inline_keyboard: [[{ text: "To'liq o'qish →", url }]] };
 
@@ -101,6 +109,8 @@ export async function postArticleToTelegram(a: TelegramArticle, force = false): 
 export function telegramHint(detail: string | undefined): string {
   const d = (detail ?? "").toLowerCase();
   if (!d) return "Sababi noma'lum. Token va kanal nomini tekshiring.";
+  if (d.includes("next_public_site_url") || d.includes("wrong http url"))
+    return "Saytning manzili noto'g'ri. Vercel -> Settings -> Environment Variables'da NEXT_PUBLIC_SITE_URL ni https://sizning-saytingiz.vercel.app ko'rinishida kiriting va qayta deploy qiling.";
   if (d.includes("chat not found"))
     return "Kanal topilmadi. Ommaviy kanal bo'lsa @kanal_nomi, yopiq kanal bo'lsa -100 bilan boshlanadigan raqam kerak. Bot ham kanalga qo'shilgan bo'lishi shart.";
   if (d.includes("unauthorized") || d.trim() === "not found")
