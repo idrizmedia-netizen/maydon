@@ -142,7 +142,7 @@ tashqi API'lardan olinadi. API'lar faqat admin tugmani bosganda chaqiriladi, tas
 | Manba | Nimani beradi | Env o'zgaruvchi | Narx |
 |---|---|---|---|
 | [football-data.org](https://www.football-data.org/client/register) | Premier Liga, La Liga, Seriya A, Bundesliga, Ligue 1, Chempionlar Ligasi | `FOOTBALL_DATA_TOKEN` | bepul (10 so'rov/daqiqa) |
-| [TheSportsDB](https://www.thesportsdb.com) | O'zbekiston Superligasi, Yevropa Ligasi, tennis, boks, jamoa logotiplari | `THESPORTSDB_KEY` (ixtiyoriy, bo'lmasa ochiq test kaliti) | bepul |
+| [TheSportsDB](https://www.thesportsdb.com) | O'zbekiston Superligasi, Yevropa Ligasi, tennis, boks, jamoa logotiplari | `THESPORTSDB_KEY` (ixtiyoriy, bo'lmasa ochiq test kaliti `123`; eski `3` kaliti o'chirilgan) | bepul |
 | [API-Sports](https://dashboard.api-football.com) (MMA) | MMA janglari | `API_SPORTS_KEY` | bepul reja bor, MMA uchun alohida faollashtiriladi |
 
 ### Liga jadvallari va natijalar arxivi
@@ -196,6 +196,15 @@ O'zbekiston Superligasi va Yevropa Ligasi uchun (football-data.org bermaydi) jad
 - **Admin -> Statistika:** kunlik ko'rishlar va noyob tashrifchilar grafigi, eng ko'p o'qilgan maqolalar, ko'p ochilgan liga va jamoalar.
   Hisob maqola, liga va jamoa sahifalari ochilishidan olinadi (bir tashrifchi 30 daqiqada bir marta, botlar sanalmaydi).
 
+### Telegram kanalga kunlik o'yinlar rasmi
+
+Admin -> O'yinlar markazi -> **«Telegram kanalga o'yinlar rasmi»**: Bugun, Ertaga, 3-kun, 4-kun tugmalari yoki «Hammasini yuborish».
+Har kun uchun rasm chiziladi (sayt logotipi, sarlavha, ligalar bo'yicha o'yinlar, pastda sayt va kanal manzili) va kanalga
+«Bugungi o'yinlar» / «Ertangi o'yinlar» / «17 dekabr o'yinlari» izohi, sayt va kanal havolalari bilan yuboriladi.
+Yuborishdan oldin o'yinlar manbalardan yangilanadi. O'yini yo'q kun yuborilmaydi; 12 tadan ko'p o'yin bo'lsa bir necha rasmga bo'linadi.
+Oldindan ko'rish: `/api/admin/oyinlar-rasm?kun=0` (0-3). Kod: `lib/telegram-games.ts`, `lib/games-image.tsx`.
+Kerak: `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHANNEL_ID` (yopiq kanal bo'lsa `TELEGRAM_CHANNEL_LINK` ham).
+
 ### Manbalar zanjiri va diagnostika
 
 Football-data.org bermaydigan musobaqalar uchun o'yinlar bir necha manbadan tartib bilan olinadi (birinchisi xato bersa yoki bo'sh bo'lsa,
@@ -209,7 +218,7 @@ keyingisi sinaladi), kodi `lib/game-sources.ts` da:
 | MMA | ESPN (UFC) -> API-Sports |
 | Boks | TheSportsDB |
 
-ESPN ochiq API'si rasmiy kafolatlangan emas, shuning uchun u ishlamay qolsa, sayt buzilmaydi: shunchaki zaxira manbaga o'tiladi.
+ESPN ochiq API'si rasmiy kafolatlangan emas va Vercel serverlariga ko'pincha 403 (Access Denied) qaytaradi, shuning uchun u ishlamasa, sayt buzilmaydi: shunchaki zaxira manbaga (TheSportsDB) o'tiladi.
 **Admin -> Diagnostika** sahifasi har bir manbaga haqiqiy so'rov yuborib, HTTP holati, o'yinlar soni va xato matnini ko'rsatadi.
 Mavsum tugagan yoki o'yin bo'lmagan kunlarda «0 ta o'yin» normal holat (masalan dekabrda Superliga va tennis).
 
