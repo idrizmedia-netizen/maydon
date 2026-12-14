@@ -94,6 +94,11 @@ export async function getLeagueLogos(): Promise<Record<string, string>> {
   return out;
 }
 
+// Tashqi manba (masalan ESPN) liga logotipini bergan bo'lsa, avtomatik emblema sifatida saqlanadi.
+export async function saveLeagueEmblem(league: string, url: string): Promise<void> {
+  if (/^https:\/\/\S+$/.test(url) && url.length <= 500) await kvSet(emblemKey(league), url);
+}
+
 // Admin qo'lda logotip manzilini qo'yadi (bo'sh qiymat - o'chirish). Faqat https.
 export async function setLeagueLogo(league: string, url: string): Promise<boolean> {
   const clean = url.trim();

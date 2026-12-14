@@ -20,9 +20,10 @@ import { dateTashkent, todayTashkent } from "./format";
 import { getGames } from "./games";
 import { upsertGames } from "./game-sync";
 import { fetchLeagueScorers, fetchLeagueStandings, fetchRecentMatchesAllLeagues } from "./football-data";
-import { fetchTheSportsDbLeagueGames, fetchTheSportsDbSportGames, fetchTheSportsDbTable } from "./thesportsdb";
+import { fetchTheSportsDbTable } from "./thesportsdb";
+import { fetchBoxingGamesAny, fetchLeagueGamesAny, fetchMmaGamesAny, fetchTennisGamesAny } from "./game-sources";
 import { getTsdbLeagueMeta, saveScorers, saveStandings, upsertMatches, type LeagueMatch } from "./league-store";
-import { fetchMmaGamesForDate, FOOTBALL_LEAGUES, type FetchedGame } from "./sports-api";
+import { FOOTBALL_LEAGUES, type FetchedGame } from "./sports-api";
 
 const LAST_KEY = "auto:last";
 export type AutoSyncSource = "fd" | "st" | "sc" | "tt" | "tsdb" | "mma";
@@ -169,28 +170,29 @@ export async function syncTsdbTables(): Promise<boolean> {
   return done > 0;
 }
 
+// Football-data bermaydigan musobaqalar: O'zbekiston Superligasi, Yevropa Ligasi, tennis, boks (ESPN va TheSportsDB orqali).
 export async function syncOpenSports(): Promise<boolean> {
   if (!(await lock("tsdb", 1800))) return false;
   for (const date of [dateTashkent(-1), dateTashkent(0)]) {
     for (const def of FOOTBALL_LEAGUES.filter((l) => l.source === "thesportsdb")) {
-      const r = await fetchTheSportsDbLeagueGames(def, date);
+      const r = await fetchLeagueGamesAny(def, date);
       if (r.ok) await upsertGames("futbol", r.games, date);
       else if (r.reason === "rate_limited") return false;
     }
-    const tennis = await fetchTheSportsDbSportGames("Tennis", date);
+    const tennis = await fetchTennisGamesAny(date);
     if (tennis.ok) await upsertGames("tennis", tennis.games, date);
-    const boxing = await fetchTheSportsDbSportGames("Boxing", date);
+    const boxing = await fetchBoxingGamesAny(date);
     if (boxing.ok) await upsertGames("boks", boxing.games, date);
   }
   await markDone("tsdb");
   return true;
 }
 
+// MMA: ESPN (UFC) birinchi, API-Sports (kalit bo'lsa) zaxira. Kam so'rov: har 6 soatda.
 export async function syncMma(): Promise<boolean> {
-  if (!process.env.API_SPORTS_KEY) return false;
   if (!(await lock("mma", 6 * 3600))) return false;
   for (const date of [dateTashkent(-1), dateTashkent(0)]) {
-    const r = await fetchMmaGamesForDate(date);
+    const r = await fetchMmaGamesAny(date);
     if (r.ok) await upsertGames("mma", r.games, date);
     else if (r.reason === "rate_limited") return false;
   }

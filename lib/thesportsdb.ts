@@ -16,7 +16,11 @@ import type { FetchedGame, LeagueDef, SyncFailReason, SyncResult } from "./sport
 import type { GameStatus } from "./games";
 import { saveTsdbLeagueMeta, type StandingRow } from "./league-store";
 
-const KEY = process.env.THESPORTSDB_KEY || "3";
+const CUSTOM_KEY = process.env.THESPORTSDB_KEY;
+// Shaxsiy kalit bo'lmasa, ochiq test kalitlari ketma-ket sinab ko'riladi (biri 403 bersa, ikkinchisi).
+const KEYS = CUSTOM_KEY ? [CUSTOM_KEY] : ["3", "123"];
+const KEY = KEYS[0];
+const HEADERS = { "User-Agent": "Mozilla/5.0 (compatible; MaydonBot/1.0)", Accept: "application/json" };
 
 type TSDBEvent = {
   idLeague?: string | null;
@@ -77,29 +81,41 @@ export async function fetchTheSportsDbSportGames(sport: string, date: string): P
   return { ok: true, games: res.events.map((e) => toFetchedGame(e, e.strLeague ?? undefined)) };
 }
 
+function snippet(text: string): string {
+  return text.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim().slice(0, 140);
+}
+
 async function tsdbEventsDay(
   date: string,
   sport: string
 ): Promise<{ ok: true; events: TSDBEvent[] } | { ok: false; reason: SyncFailReason; detail?: string }> {
-  try {
-    const res = await fetch(`https://www.thesportsdb.com/api/v1/json/${KEY}/eventsday.php?d=${date}&s=${encodeURIComponent(sport)}`, {
-      cache: "no-store",
-    });
-    if (res.status === 429) return { ok: false, reason: "rate_limited" };
-
-    let json: unknown = null;
+  let last: { ok: false; reason: SyncFailReason; detail?: string } = { ok: false, reason: "network_error" };
+  for (const key of KEYS) {
     try {
-      json = await res.json();
+      const res = await fetch(
+        `https://www.thesportsdb.com/api/v1/json/${key}/eventsday.php?d=${date}&s=${encodeURIComponent(sport)}`,
+        { headers: HEADERS, cache: "no-store" }
+      );
+      if (res.status === 429) return { ok: false, reason: "rate_limited" };
+      const text = await res.text().catch(() => "");
+      if (!res.ok) {
+        last = { ok: false, reason: "http_error", detail: `HTTP ${res.status}${text ? `: ${snippet(text)}` : ""}` };
+        if (res.status === 401 || res.status === 403) continue; // boshqa kalitni sinaymiz
+        return last;
+      }
+      let json: unknown = null;
+      try {
+        json = JSON.parse(text);
+      } catch {
+        /* JSON emas - bo'sh ro'yxat deb olinadi */
+      }
+      const events = ((json as EventsDayResponse | null)?.events ?? []).filter((e) => e.strHomeTeam && e.strAwayTeam);
+      return { ok: true, events };
     } catch {
-      /* javob JSON emas - pastda umumiy xato sifatida qaytariladi */
+      last = { ok: false, reason: "network_error" };
     }
-    if (!res.ok) return { ok: false, reason: "http_error", detail: `HTTP ${res.status}` };
-
-    const events = ((json as EventsDayResponse | null)?.events ?? []).filter((e) => e.strHomeTeam && e.strAwayTeam);
-    return { ok: true, events };
-  } catch {
-    return { ok: false, reason: "network_error" };
   }
+  return last;
 }
 
 function toFetchedGame(e: TSDBEvent, league: string | undefined): FetchedGame {
