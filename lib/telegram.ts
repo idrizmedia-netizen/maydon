@@ -6,8 +6,21 @@
 import { kvGet, kvMget, kvSet } from "./kv";
 import { getCategory, siteConfig } from "./config";
 
+// Qiymatlarni tozalaymiz: bo'sh joy, qo'shtirnoq, "https://t.me/nom" yoki "nom" ko'rinishidagi kanal nomi.
+export function cleanToken(v: string | undefined): string {
+  return (v ?? "").trim().replace(/^["']|["']$/g, "").trim();
+}
+
+export function cleanChannelId(v: string | undefined): string {
+  let id = cleanToken(v);
+  const link = /^(?:https?:\/\/)?(?:t|telegram)\.me\/(?:s\/)?([A-Za-z0-9_]{4,})\/?$/.exec(id);
+  if (link) id = link[1];
+  if (/^-?\d+$/.test(id)) return id; // raqamli kanal ID (masalan -1001234567890)
+  return id && !id.startsWith("@") ? `@${id}` : id;
+}
+
 export function telegramConfigured(): boolean {
-  return Boolean(process.env.TELEGRAM_BOT_TOKEN && process.env.TELEGRAM_CHANNEL_ID);
+  return Boolean(cleanToken(process.env.TELEGRAM_BOT_TOKEN) && cleanChannelId(process.env.TELEGRAM_CHANNEL_ID));
 }
 
 const postedKey = (slug: string) => `tg:posted:${slug}`;
@@ -46,7 +59,7 @@ export function buildCaption(a: TelegramArticle, max: number): string {
 }
 
 async function call(method: string, payload: Record<string, unknown>): Promise<{ ok: boolean; result?: { message_id?: number }; description?: string }> {
-  const res = await fetch(`https://api.telegram.org/bot${process.env.TELEGRAM_BOT_TOKEN}/${method}`, {
+  const res = await fetch(`https://api.telegram.org/bot${cleanToken(process.env.TELEGRAM_BOT_TOKEN)}/${method}`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(payload),
@@ -61,7 +74,7 @@ export async function postArticleToTelegram(a: TelegramArticle, force = false): 
   if (!force && (await isPostedToTelegram(a.slug))) return { ok: false, reason: "already_posted" };
 
   const url = `${siteConfig.url}/yangilik/${a.slug}`;
-  const chat_id = process.env.TELEGRAM_CHANNEL_ID;
+  const chat_id = cleanChannelId(process.env.TELEGRAM_CHANNEL_ID);
   const reply_markup = { inline_keyboard: [[{ text: "To'liq o'qish →", url }]] };
 
   try {
@@ -82,4 +95,21 @@ export async function postArticleToTelegram(a: TelegramArticle, force = false): 
   } catch {
     return { ok: false, reason: "telegram_error", detail: "tarmoq xatosi" };
   }
+}
+
+// Telegram qaytargan xato matnini tushunarli maslahatga aylantiradi (admin sahifasida ko'rsatiladi).
+export function telegramHint(detail: string | undefined): string {
+  const d = (detail ?? "").toLowerCase();
+  if (!d) return "Sababi noma'lum. Token va kanal nomini tekshiring.";
+  if (d.includes("chat not found"))
+    return "Kanal topilmadi. Ommaviy kanal bo'lsa @kanal_nomi, yopiq kanal bo'lsa -100 bilan boshlanadigan raqam kerak. Bot ham kanalga qo'shilgan bo'lishi shart.";
+  if (d.includes("unauthorized") || d.trim() === "not found")
+    return "Bot tokeni noto'g'ri yoki eskirgan. @BotFather'dan tokenni qayta nusxalab, TELEGRAM_BOT_TOKEN ga qo'ying.";
+  if (d.includes("not a member") || d.includes("kicked"))
+    return "Bot bu kanalda yo'q. Botni kanalga ADMINISTRATOR qilib qo'shing.";
+  if (d.includes("not enough rights") || d.includes("have no rights") || d.includes("administrator rights"))
+    return "Botda xabar yuborish huquqi yo'q. Kanal sozlamalarida botga «Post messages» (xabar joylash) huquqini bering.";
+  if (d.includes("too many requests")) return "Telegram vaqtincha cheklov qo'ydi. Bir daqiqadan keyin qayta urinib ko'ring.";
+  if (d.includes("tarmoq")) return "Telegram'ga ulanib bo'lmadi. Birozdan keyin qayta urinib ko'ring.";
+  return "Telegram javobini tekshiring (yuqoridagi matn).";
 }
