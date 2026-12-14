@@ -4,8 +4,7 @@
 import { cookies } from "next/headers";
 import { SESSION_COOKIE, verifySession } from "@/lib/auth";
 import { dateTashkent } from "@/lib/format";
-import { getGames } from "@/lib/games";
-import { buildParts, gamesTitle, renderGamesImage } from "@/lib/games-image";
+import { gamesTitle, prepareGamesImages, renderGamesPng } from "@/lib/games-image";
 import { channelLink } from "@/lib/telegram-games";
 
 export const dynamic = "force-dynamic";
@@ -20,18 +19,18 @@ export async function GET(req: Request) {
   const offset = [0, 1, 2, 3].includes(kun) ? kun : 0;
   const date = dateTashkent(offset);
 
-  const parts = buildParts(await getGames(date));
+  const { parts, images } = await prepareGamesImages(date);
   const total = Math.max(parts.length, 1);
   const no = Math.min(Math.max(Number(sp.get("qism") ?? "1") || 1, 1), total);
 
-  const img = await renderGamesImage({
+  const png = await renderGamesPng({
     title: gamesTitle(offset, date),
     date,
     part: parts[no - 1] ?? null,
     partNo: no,
     partTotal: total,
     channelLink: channelLink(),
+    images,
   });
-  img.headers.set("Cache-Control", "no-store");
-  return img;
+  return new Response(png, { headers: { "Content-Type": "image/png", "Cache-Control": "no-store" } });
 }
