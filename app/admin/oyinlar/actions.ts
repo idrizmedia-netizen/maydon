@@ -7,7 +7,6 @@ import { SESSION_COOKIE, verifySession } from "@/lib/auth";
 import { addGame, deleteGame, updateGame, type GameStatus } from "@/lib/games";
 import { todayTashkent, dateTashkent } from "@/lib/format";
 import {
-  fetchMmaGamesForDate,
   FOOTBALL_LEAGUES,
   type FetchedGame,
   type LeagueKey,
@@ -15,7 +14,6 @@ import {
   type SyncResult,
 } from "@/lib/sports-api";
 import {
-  fetchFootballDataLeagueGames,
   fetchLeagueScorers,
   fetchLeagueSeasonMatches,
   fetchLeagueStandings,
@@ -23,7 +21,8 @@ import {
 } from "@/lib/football-data";
 import { saveScorers, saveStandings, setLeagueLogo, upsertMatches } from "@/lib/league-store";
 import { upsertGames } from "@/lib/game-sync";
-import { fetchTheSportsDbLeagueGames, fetchTheSportsDbSportGames } from "@/lib/thesportsdb";
+import { fetchBoxingGamesAny, fetchLeagueGamesAny, fetchMmaGamesAny, fetchTennisGamesAny } from "@/lib/game-sources";
+import { parseBulkGames } from "@/lib/bulk-games";
 
 async function requireAdmin() {
   const ok = await verifySession((await cookies()).get(SESSION_COOKIE)?.value);
@@ -119,9 +118,7 @@ export async function syncLeagueAction(leagueKey: LeagueKey, offset: number, _fo
   const def = FOOTBALL_LEAGUES.find((l) => l.key === leagueKey);
   const result: SyncResult = !def
     ? { ok: false, reason: "not_found" }
-    : def.source === "football-data"
-    ? await fetchFootballDataLeagueGames(def, date)
-    : await fetchTheSportsDbLeagueGames(def, date);
+    : await fetchLeagueGamesAny(def, date);
   const count = result.ok ? await syncCategory("futbol", result.games, date) : 0;
   // Natijalar arxivi: football-data o'yinlari liga sahifasidagi "Natijalar" ro'yxatiga ham yoziladi.
   if (result.ok && def?.footballDataCode) {
@@ -169,7 +166,7 @@ export async function syncLeagueTablesAction(leagueKey: LeagueKey, offset: numbe
 export async function syncMmaAction(offset: number, _formData: FormData) {
   await requireAdmin();
   const date = dateTashkent(offset);
-  const result = await fetchMmaGamesForDate(date);
+  const result = await fetchMmaGamesAny(date);
   const count = result.ok ? await syncCategory("mma", result.games, date) : 0;
   revalidatePath("/admin/oyinlar");
   revalidatePath("/oyinlar");
@@ -180,7 +177,7 @@ export async function syncMmaAction(offset: number, _formData: FormData) {
 export async function syncTennisAction(offset: number, _formData: FormData) {
   await requireAdmin();
   const date = dateTashkent(offset);
-  const result = await fetchTheSportsDbSportGames("Tennis", date);
+  const result = await fetchTennisGamesAny(date);
   const count = result.ok ? await syncCategory("tennis", result.games, date) : 0;
   revalidatePath("/admin/oyinlar");
   revalidatePath("/oyinlar");
@@ -191,7 +188,7 @@ export async function syncTennisAction(offset: number, _formData: FormData) {
 export async function syncBoxingAction(offset: number, _formData: FormData) {
   await requireAdmin();
   const date = dateTashkent(offset);
-  const result = await fetchTheSportsDbSportGames("Boxing", date);
+  const result = await fetchBoxingGamesAny(date);
   const count = result.ok ? await syncCategory("boks", result.games, date) : 0;
   revalidatePath("/admin/oyinlar");
   revalidatePath("/oyinlar");
@@ -209,4 +206,32 @@ export async function setLeagueLogoAction(leagueKey: LeagueKey, formData: FormDa
   const ok = await setLeagueLogo(leagueKey, url);
   revalidatePath("/oyinlar", "layout");
   redirect(`/admin/oyinlar?logo=${ok ? "ok" : "xato"}&league=${leagueKey}`);
+}
+
+// Ko'plab o'yinni bir matn sifatida qo'shish (API bermaydigan musobaqalar uchun). Har qator bitta o'yin.
+export async function addBulkGamesAction(formData: FormData) {
+  await requireAdmin();
+  const date = getDate(formData);
+  const category = String(formData.get("category") ?? "futbol").slice(0, 40);
+  const league = String(formData.get("league") ?? "").trim().slice(0, 80);
+  const { games, skipped } = parseBulkGames(String(formData.get("text") ?? "").slice(0, 8000));
+
+  const fetched = games.map((g) => ({
+    team1: g.team1,
+    team2: g.team2,
+    time: g.time,
+    score1: g.score1,
+    score2: g.score2,
+    status: (g.score1 !== null && g.score2 !== null ? "tugadi" : "rejalashtirilgan") as GameStatus,
+    ...(league ? { league } : {}),
+  }));
+  const count = await syncCategory(category, fetched, date);
+  revalidateTag("kv");
+  revalidatePath("/admin/oyinlar");
+  revalidatePath("/oyinlar");
+  revalidatePath("/");
+  const dayOffset = [-1, 0, 1].find((o) => dateTashkent(o) === date);
+  const q = new URLSearchParams({ bulk: String(count), skipped: String(skipped.length) });
+  if (dayOffset !== undefined && dayOffset !== 0) q.set("kun", String(dayOffset));
+  redirect(`/admin/oyinlar?${q.toString()}`);
 }

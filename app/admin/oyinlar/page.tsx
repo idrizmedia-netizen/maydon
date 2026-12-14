@@ -3,7 +3,7 @@ import Link from "next/link";
 import { categories } from "@/lib/config";
 import { getGames, type Game } from "@/lib/games";
 import { dateTashkent, formatDate } from "@/lib/format";
-import { addGameAction, deleteGameAction, syncBoxingAction, syncLeagueAction, setLeagueLogoAction, syncLeagueTablesAction, syncMmaAction, syncTennisAction, updateGameAction } from "./actions";
+import { addBulkGamesAction, addGameAction, deleteGameAction, syncBoxingAction, syncLeagueAction, setLeagueLogoAction, syncLeagueTablesAction, syncMmaAction, syncTennisAction, updateGameAction } from "./actions";
 import { getTeamLogos } from "@/lib/team-logo";
 import { FOOTBALL_LEAGUES } from "@/lib/sports-api";
 import { kvMode } from "@/lib/kv";
@@ -53,7 +53,7 @@ const LEAGUE_LABELS: Record<string, string> = {
 };
 
 type Props = {
-  searchParams: Promise<{ kun?: string; sync?: string; league?: string; logo?: string; count?: string; reason?: string; detail?: string }>;
+  searchParams: Promise<{ kun?: string; sync?: string; league?: string; logo?: string; count?: string; reason?: string; detail?: string; bulk?: string; skipped?: string }>;
 };
 
 export default async function GameCenterPage({ searchParams }: Props) {
@@ -86,10 +86,16 @@ export default async function GameCenterPage({ searchParams }: Props) {
       status: process.env.FOOTBALL_DATA_TOKEN ? "ulangan" : "FOOTBALL_DATA_TOKEN yo'q",
     },
     {
-      name: "TheSportsDB",
-      covers: "O'zbekiston Superligasi, Yevropa Ligasi, tennis, boks, jamoa logotiplari",
+      name: "ESPN (kalitsiz)",
+      covers: "Yevropa Ligasi, tennis (ATP/WTA), MMA (UFC), liga logotiplari. TheSportsDB ishlamaganda asosiy manba",
       ok: true,
-      status: process.env.THESPORTSDB_KEY ? "shaxsiy kalit bilan" : "ochiq test kaliti bilan (limit past)",
+      status: "kalit shart emas",
+    },
+    {
+      name: "TheSportsDB",
+      covers: "O'zbekiston Superligasi, boks (zaxira manba: Yevropa Ligasi va tennis)",
+      ok: true,
+      status: process.env.THESPORTSDB_KEY ? "shaxsiy kalit bilan" : "ochiq test kalitlari bilan (ishlamasligi mumkin)",
     },
     {
       name: "API-Sports (MMA)",
@@ -116,7 +122,10 @@ export default async function GameCenterPage({ searchParams }: Props) {
 
       <section aria-labelledby="manbalar" className="mb-8 rounded border border-line bg-surface p-4">
         <h2 id="manbalar" className="mb-3 text-sm font-extrabold uppercase tracking-wide text-muted">
-          O'yin ma'lumotlari manbalari
+          O'yin ma'lumotlari manbalari{" "}
+          <Link href="/admin/diagnostika" className="ml-2 text-xs font-bold normal-case tracking-normal text-accent underline underline-offset-4">
+            Manbalarni tekshirish →
+          </Link>
         </h2>
         <ul className="space-y-2 text-sm">
           {sources.map((src) => (
@@ -206,6 +215,16 @@ export default async function GameCenterPage({ searchParams }: Props) {
       {sp.sync === "ok" && (
         <div className="mb-6 rounded border border-[#1B8A4B] bg-[#1B8A4B]/10 px-4 py-3 text-sm font-semibold text-[#1B8A4B]">
           {syncLeagueLabel}: {sp.count === "0" ? `${formatDate(date)} uchun o'yin topilmadi.` : `${sp.count} ta o'yin yuklandi/yangilandi.`}
+        </div>
+      )}
+      {sp.bulk !== undefined && (
+        <div className="mb-6 rounded border border-[#1B8A4B] bg-[#1B8A4B]/10 px-4 py-3 text-sm font-semibold text-[#1B8A4B]">
+          {sp.bulk} ta o'yin qo'shildi/yangilandi.
+          {Number(sp.skipped) > 0 && (
+            <span className="ml-2 font-normal text-[#C93B3B]">
+              {sp.skipped} ta qator tushunilmadi (ko'rinishi «Jamoa 1 - Jamoa 2» bo'lishi kerak).
+            </span>
+          )}
         </div>
       )}
       {sp.sync === "tables" && (
@@ -336,6 +355,53 @@ export default async function GameCenterPage({ searchParams }: Props) {
             Qo'shish
           </button>
         </form>
+
+        <details className="mt-5 border-t border-line pt-4">
+          <summary className="cursor-pointer text-sm font-bold">
+            Ko'plab qo'shish (ro'yxatni nusxalab joylash): API bermaydigan musobaqalar uchun
+          </summary>
+          <form action={addBulkGamesAction} className="mt-3 space-y-3">
+            <input type="hidden" name="date" value={date} />
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div>
+                <label className={labelCls}>Sport turi</label>
+                <select name="category" className={selectCls} defaultValue={categories[0]?.slug}>
+                  {categories.map((c) => (
+                    <option key={c.slug} value={c.slug}>
+                      {c.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className={labelCls}>Liga / turnir nomi (ixtiyoriy)</label>
+                <input name="league" className={inputCls} placeholder="O'zbekiston Superligasi" list="liga-nomlari" />
+                <datalist id="liga-nomlari">
+                  {FOOTBALL_LEAGUES.map((l) => (
+                    <option key={l.key} value={l.label} />
+                  ))}
+                </datalist>
+              </div>
+            </div>
+            <div>
+              <label className={labelCls}>O'yinlar (har qatorda bittadan)</label>
+              <textarea
+                name="text"
+                rows={6}
+                required
+                className={inputCls}
+                placeholder={"18:00 Paxtakor - Nasaf\n20:00 Bunyodkor - Neftchi\nAGMK 2:1 Navbahor"}
+              />
+              <p className="mt-1 text-xs text-muted">
+                Vaqt (18:00) ixtiyoriy. Hisob (2:1) yozilgan o'yin «tugadi» deb belgilanadi. {formatDate(date)} sanasiga qo'shiladi;
+                shu jamoalar bilan o'yin allaqachon bo'lsa, yangilanadi.
+              </p>
+            </div>
+            <button type="submit" className="rounded bg-ink px-4 py-2 text-sm font-bold text-bg">
+              Hammasini qo'shish
+            </button>
+          </form>
+        </details>
       </section>
 
       {games.length === 0 ? (
