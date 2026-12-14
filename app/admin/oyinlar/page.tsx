@@ -3,13 +3,16 @@ import Link from "next/link";
 import { categories } from "@/lib/config";
 import { getGames, type Game } from "@/lib/games";
 import { dateTashkent, formatDate } from "@/lib/format";
-import { addBulkGamesAction, addGameAction, deleteGameAction, syncBoxingAction, syncLeagueAction, setLeagueLogoAction, syncLeagueTablesAction, syncMmaAction, syncTennisAction, updateGameAction } from "./actions";
+import { addBulkGamesAction, addGameAction, deleteGameAction, postGamesToTelegramAction, syncBoxingAction, syncLeagueAction, setLeagueLogoAction, syncLeagueTablesAction, syncMmaAction, syncTennisAction, updateGameAction } from "./actions";
 import { getTeamLogos } from "@/lib/team-logo";
 import { FOOTBALL_LEAGUES } from "@/lib/sports-api";
 import { kvMode } from "@/lib/kv";
 import { getAutoSyncStatus } from "@/lib/auto-sync";
 import { getLeagueLogos } from "@/lib/league-store";
 import LeagueBadge from "@/components/LeagueBadge";
+import { telegramConfigured, telegramHint } from "@/lib/telegram";
+import { channelLink } from "@/lib/telegram-games";
+import { gamesTitle, offsetOf } from "@/lib/games-image";
 
 const SYNC_REASON_LABEL: Record<string, string> = {
   no_key: "API kaliti sozlanmagan. Vercel → Settings → Environment Variables'ga qo'shing va qayta deploy qiling.",
@@ -32,6 +35,7 @@ const labelCls = "mb-1 block text-xs font-semibold text-muted";
 
 export const metadata: Metadata = { title: "O'yinlarni boshqarish" };
 export const dynamic = "force-dynamic";
+export const maxDuration = 60; // Telegram'ga yuborish: o'yinlarni yangilash + rasm chizish + yuklash
 
 const STATUS_LABEL: Record<string, string> = {
   rejalashtirilgan: "hali boshlanmadi",
@@ -53,7 +57,7 @@ const LEAGUE_LABELS: Record<string, string> = {
 };
 
 type Props = {
-  searchParams: Promise<{ kun?: string; sync?: string; league?: string; logo?: string; count?: string; reason?: string; detail?: string; bulk?: string; skipped?: string }>;
+  searchParams: Promise<{ kun?: string; sync?: string; league?: string; logo?: string; count?: string; reason?: string; detail?: string; bulk?: string; skipped?: string; tg?: string; tgsent?: string; tgdays?: string; tgreason?: string; tgdetail?: string }>;
 };
 
 export default async function GameCenterPage({ searchParams }: Props) {
@@ -87,15 +91,15 @@ export default async function GameCenterPage({ searchParams }: Props) {
     },
     {
       name: "ESPN (kalitsiz)",
-      covers: "Yevropa Ligasi, tennis (ATP/WTA), MMA (UFC), liga logotiplari. TheSportsDB ishlamaganda asosiy manba",
+      covers: "Yevropa Ligasi, tennis (ATP/WTA), MMA (UFC). Vercel serverlariga 403 berishi mumkin: shunda TheSportsDB zaxirasi ishlaydi",
       ok: true,
-      status: "kalit shart emas",
+      status: "kalit shart emas (403 bersa, zaxira manbaga o'tiladi)",
     },
     {
       name: "TheSportsDB",
       covers: "O'zbekiston Superligasi, boks (zaxira manba: Yevropa Ligasi va tennis)",
       ok: true,
-      status: process.env.THESPORTSDB_KEY ? "shaxsiy kalit bilan" : "ochiq test kalitlari bilan (ishlamasligi mumkin)",
+      status: process.env.THESPORTSDB_KEY ? "shaxsiy kalit bilan" : "ochiq test kaliti (123) bilan",
     },
     {
       name: "API-Sports (MMA)",
@@ -112,6 +116,13 @@ export default async function GameCenterPage({ searchParams }: Props) {
   ];
 
   const syncLeagueLabel = sp.league ? LEAGUE_LABELS[sp.league] ?? sp.league : null;
+  const tgDays = (sp.tgdays ?? "")
+    .split(",")
+    .map((x) => x.split(":"))
+    .filter(([d]) => /^\d{4}-\d{2}-\d{2}$/.test(d ?? ""))
+    .map(([date, games]) => ({ date, games: Number(games) || 0, title: gamesTitle(offsetOf(date), date) }));
+  const tgOk = telegramConfigured();
+  const tgLink = channelLink();
 
   return (
     <div>
@@ -212,6 +223,31 @@ export default async function GameCenterPage({ searchParams }: Props) {
         })}
       </div>
 
+      {sp.tg === "ok" && (
+        <div className="mb-6 rounded border border-[#1B8A4B] bg-[#1B8A4B]/10 px-4 py-3 text-sm font-semibold text-[#1B8A4B]">
+          <p>Telegram kanalga {sp.tgsent} ta rasm yuborildi.</p>
+          {tgDays.length > 0 && (
+            <ul className="mt-1 font-normal">
+              {tgDays.map((d) => (
+                <li key={d.date}>
+                  {d.title}: {d.games > 0 ? `${d.games} ta o'yin` : "o'yin yo'q, yuborilmadi"}
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
+      {sp.tg === "err" && (
+        <div className="mb-6 rounded border border-[#C93B3B] bg-[#C93B3B]/10 px-4 py-3 text-sm font-semibold text-[#C93B3B]">
+          <p>
+            Telegram'ga yuborilmadi{Number(sp.tgsent) > 0 ? ` (${sp.tgsent} ta rasm yuborilgan edi)` : ""}.{" "}
+            {sp.tgreason === "not_configured"
+              ? "TELEGRAM_BOT_TOKEN va TELEGRAM_CHANNEL_ID Vercel'da sozlanmagan."
+              : telegramHint(sp.tgdetail)}
+          </p>
+          {sp.tgdetail && <p className="mt-1 font-normal opacity-90">Telegram xabari: "{sp.tgdetail}"</p>}
+        </div>
+      )}
       {sp.sync === "ok" && (
         <div className="mb-6 rounded border border-[#1B8A4B] bg-[#1B8A4B]/10 px-4 py-3 text-sm font-semibold text-[#1B8A4B]">
           {syncLeagueLabel}: {sp.count === "0" ? `${formatDate(date)} uchun o'yin topilmadi.` : `${sp.count} ta o'yin yuklandi/yangilandi.`}
@@ -303,6 +339,67 @@ export default async function GameCenterPage({ searchParams }: Props) {
           </form>
         </div>
       </div>
+
+      <section className="mb-8 rounded border border-line bg-surface p-4">
+        <h2 className="mb-1 text-lg font-extrabold tracking-tight">Telegram kanalga o'yinlar rasmi</h2>
+        <p className="mb-3 text-xs text-muted">
+          Tanlangan kun o'yinlari rasm qilib kanalga yuboriladi: rasmda sayt logotipi va kanal havolasi, izohda «Bugungi o'yinlar»
+          kabi sarlavha va sayt hamda kanal linklari. Yuborishdan oldin o'yinlar manbalardan avtomatik yangilanadi (bir necha soniya
+          davom etadi). O'yini yo'q kun yuborilmaydi.
+        </p>
+        {!tgOk && (
+          <p className="mb-3 rounded border border-[#C93B3B] bg-[#C93B3B]/10 px-3 py-2 text-sm font-semibold text-[#C93B3B]">
+            Telegram sozlanmagan: Vercel'da TELEGRAM_BOT_TOKEN va TELEGRAM_CHANNEL_ID qo'shing.
+          </p>
+        )}
+        {tgOk && !tgLink && (
+          <p className="mb-3 text-xs font-semibold text-[#A16207]">
+            Kanal havolasi aniqlanmadi, rasmda ko'rinmaydi. Kanal ID raqamli bo'lsa, Vercel'ga TELEGRAM_CHANNEL_LINK=https://t.me/kanal_nomi qo'shing.
+          </p>
+        )}
+        <div className="flex flex-wrap gap-2">
+          {[
+            { offsets: [0], label: "Bugun" },
+            { offsets: [1], label: "Ertaga" },
+            { offsets: [2], label: `3-kun (${formatDate(dateTashkent(2)).replace(/\s\d{4}$/, "")})` },
+            { offsets: [3], label: `4-kun (${formatDate(dateTashkent(3)).replace(/\s\d{4}$/, "")})` },
+          ].map((b) => (
+            <form key={b.label} action={postGamesToTelegramAction.bind(null, b.offsets, offset)}>
+              <button
+                type="submit"
+                disabled={!tgOk}
+                className="rounded border border-line bg-bg px-3.5 py-2 text-sm font-semibold hover:bg-line disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                ✈️ {b.label}
+              </button>
+            </form>
+          ))}
+          <form action={postGamesToTelegramAction.bind(null, [0, 1, 2, 3], offset)}>
+            <button
+              type="submit"
+              disabled={!tgOk}
+              className="rounded bg-ink px-3.5 py-2 text-sm font-bold text-bg disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              ✈️ Hammasini yuborish (4 kun)
+            </button>
+          </form>
+        </div>
+        <p className="mt-3 text-xs text-muted">
+          Oldindan ko'rish:{" "}
+          {[0, 1, 2, 3].map((k) => (
+            <a
+              key={k}
+              href={`/api/admin/oyinlar-rasm?kun=${k}`}
+              target="_blank"
+              rel="noreferrer"
+              className="mr-3 font-semibold text-accent underline underline-offset-4"
+            >
+              {k === 0 ? "bugun" : k === 1 ? "ertaga" : `${k + 1}-kun`}
+            </a>
+          ))}
+          (bazada hozir bor o'yinlar bo'yicha)
+        </p>
+      </section>
 
       <section className="mb-10 rounded border border-line bg-surface p-4">
         <h2 className="mb-3 text-lg font-extrabold tracking-tight">

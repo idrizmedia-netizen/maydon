@@ -23,6 +23,7 @@ import { saveScorers, saveStandings, setLeagueLogo, upsertMatches } from "@/lib/
 import { upsertGames } from "@/lib/game-sync";
 import { fetchBoxingGamesAny, fetchLeagueGamesAny, fetchMmaGamesAny, fetchTennisGamesAny } from "@/lib/game-sources";
 import { parseBulkGames } from "@/lib/bulk-games";
+import { postGamesToTelegram } from "@/lib/telegram-games";
 
 async function requireAdmin() {
   const ok = await verifySession((await cookies()).get(SESSION_COOKIE)?.value);
@@ -233,5 +234,25 @@ export async function addBulkGamesAction(formData: FormData) {
   const dayOffset = [-1, 0, 1].find((o) => dateTashkent(o) === date);
   const q = new URLSearchParams({ bulk: String(count), skipped: String(skipped.length) });
   if (dayOffset !== undefined && dayOffset !== 0) q.set("kun", String(dayOffset));
+  redirect(`/admin/oyinlar?${q.toString()}`);
+}
+
+// Tanlangan kunlar o'yinlarini (0 = bugun, 1 = ertaga, 2 = 3-kun, 3 = 4-kun) rasm qilib Telegram kanalga yuboradi.
+// Yuborishdan oldin o'yinlar manbalardan yangilanadi (lib/telegram-games.ts). `tab` - admin sahifasida qaysi kun
+// tabida turilgani (natijadan keyin shu tabga qaytariladi).
+export async function postGamesToTelegramAction(offsets: number[], tab: number, _formData: FormData) {
+  await requireAdmin();
+  const res = await postGamesToTelegram(offsets);
+  revalidateTag("kv");
+  revalidatePath("/admin/oyinlar");
+  revalidatePath("/oyinlar");
+
+  const q = new URLSearchParams({ tg: res.ok ? "ok" : "err", tgsent: String(res.sent) });
+  if (tab !== 0) q.set("kun", String(tab));
+  if (res.days.length) q.set("tgdays", res.days.map((d) => `${d.date}:${d.games}`).join(","));
+  if (!res.ok) {
+    if (res.reason) q.set("tgreason", res.reason);
+    if (res.detail) q.set("tgdetail", res.detail.slice(0, 200));
+  }
   redirect(`/admin/oyinlar?${q.toString()}`);
 }
