@@ -57,16 +57,41 @@ export default async function PublicGameCenterPage({ searchParams }: Props) {
   const needLogo = games.filter((g) => !g.logo1 || !g.logo2);
   const logos = await getTeamLogos(needLogo.flatMap((g) => [g.team1, g.team2])).catch(() => ({} as Record<string, string | null>));
 
+  const liveCount = games.filter((g) => g.status === "jonli").length;
+  const leagueCount = new Set(games.map((g) => g.league ?? g.category)).size;
+  const filterBase = `/oyinlar?kun=${sp.kun ?? "0"}`;
+
   return (
-    <div className="grid gap-8 lg:grid-cols-[1fr_280px]">
+    <div className="grid gap-8 lg:grid-cols-[1fr_300px]">
       <div>
-        <header className="mb-6 border-b border-line pb-6">
-          <h1 className="text-3xl font-extrabold tracking-tight sm:text-4xl">O'yinlar markazi</h1>
-          <p className="mt-2 text-muted">{formatDate(date)}</p>
+        {/* Tepa banner */}
+        <header className="relative mb-6 overflow-hidden rounded-2xl bg-gradient-to-br from-[#0a1424] via-[#0d2a2c] to-[#0e3a2b] px-5 py-6 text-white shadow-card-lg sm:px-8 sm:py-8">
+          <span aria-hidden="true" className="pointer-events-none absolute -right-20 -top-28 h-80 w-80 rounded-full border-[3px] border-white/[0.07]" />
+          <span aria-hidden="true" className="pointer-events-none absolute -right-2 -top-10 h-40 w-40 rounded-full border-[3px] border-white/[0.07]" />
+          <span aria-hidden="true" className="pointer-events-none absolute -bottom-32 -left-24 h-72 w-72 rounded-full border-[3px] border-white/[0.05]" />
+          <div className="relative">
+            <p className="text-xs font-bold uppercase tracking-[0.22em] text-[#7be0a4]">Natijalar va jadval</p>
+            <h1 className="mt-1 font-display text-4xl uppercase leading-none text-white sm:text-5xl">O'yinlar markazi</h1>
+            <p className="mt-3 text-base text-white/70">{formatDate(date)}</p>
+            <div className="mt-4 flex flex-wrap items-center gap-2 text-sm font-semibold">
+              <span className="rounded-full bg-white/10 px-3 py-1 ring-1 ring-white/15">{games.length} ta o'yin</span>
+              {leagueCount > 0 && <span className="rounded-full bg-white/10 px-3 py-1 ring-1 ring-white/15">{leagueCount} ta musobaqa</span>}
+              {liveCount > 0 && (
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-[#C93B3B] px-3 py-1 text-white">
+                  <span className="relative flex h-2 w-2" aria-hidden="true">
+                    <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-white opacity-70" />
+                    <span className="relative inline-flex h-2 w-2 rounded-full bg-white" />
+                  </span>
+                  {liveCount} ta jonli
+                </span>
+              )}
+            </div>
+          </div>
         </header>
 
+        {/* Kun tablari va kalendar */}
         <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
-          <div className="flex flex-wrap gap-2 border-b border-line">
+          <nav aria-label="Kun tanlash" className="inline-flex flex-wrap items-center gap-1 rounded-full border border-line bg-surface p-1 shadow-sm">
             {TABS.map((t) => {
               const active = t.offset === activeOffset;
               const href = t.offset === 0 ? "/oyinlar" : `/oyinlar?kun=${t.offset}`;
@@ -75,8 +100,8 @@ export default async function PublicGameCenterPage({ searchParams }: Props) {
                   key={t.offset}
                   href={href}
                   aria-current={active ? "page" : undefined}
-                  className={`border-b-[3px] px-4 py-2.5 text-sm font-semibold ${
-                    active ? "border-hl text-ink" : "border-transparent text-muted hover:text-ink"
+                  className={`rounded-full px-4 py-1.5 text-sm font-bold transition-colors ${
+                    active ? "bg-ink text-bg shadow-sm" : "text-muted hover:bg-bg hover:text-ink"
                   }`}
                 >
                   {t.label}
@@ -84,17 +109,15 @@ export default async function PublicGameCenterPage({ searchParams }: Props) {
               );
             })}
             {isCustomDate && (
-              <span className="border-b-[3px] border-hl px-4 py-2.5 text-sm font-semibold text-ink">
-                {formatDate(date)}
-              </span>
+              <span className="rounded-full bg-ink px-4 py-1.5 text-sm font-bold text-bg shadow-sm">{formatDate(date)}</span>
             )}
-          </div>
+          </nav>
 
           <div className="flex items-center gap-2">
             <Link
               href={`/oyinlar?kun=${prevDate}`}
               aria-label="Oldingi kun"
-              className="rounded border border-line bg-bg px-2.5 py-1.5 text-sm font-bold hover:bg-line"
+              className="flex h-9 w-9 items-center justify-center rounded-full border border-line bg-surface text-lg font-bold shadow-sm hover:bg-bg"
             >
               ‹
             </Link>
@@ -102,7 +125,7 @@ export default async function PublicGameCenterPage({ searchParams }: Props) {
             <Link
               href={`/oyinlar?kun=${nextDate}`}
               aria-label="Keyingi kun"
-              className="rounded border border-line bg-bg px-2.5 py-1.5 text-sm font-bold hover:bg-line"
+              className="flex h-9 w-9 items-center justify-center rounded-full border border-line bg-surface text-lg font-bold shadow-sm hover:bg-bg"
             >
               ›
             </Link>
@@ -110,21 +133,35 @@ export default async function PublicGameCenterPage({ searchParams }: Props) {
         </div>
 
         {sp.liga && (
-          <div className="mb-4 flex items-center gap-2 text-sm">
+          <div className="mb-4 flex flex-wrap items-center gap-2 text-sm">
             <span className="text-muted">Filtr:</span>
-            <span className="rounded-full bg-bg px-3 py-1 font-semibold">{sp.liga}</span>
-            <Link href={`/oyinlar?kun=${sp.kun ?? "0"}`} className="text-muted underline hover:text-ink">
+            <span className="rounded-full bg-ink px-3 py-1 font-bold text-bg">{sp.liga}</span>
+            <Link href={filterBase} className="text-muted underline hover:text-ink">
               tozalash
             </Link>
           </div>
         )}
 
         {games.length === 0 ? (
-          <p className="rounded border border-line bg-surface p-6 text-muted">
-            Bu kun uchun o'yinlar hali qo'shilmagan.
-          </p>
+          <div className="rounded-2xl border border-dashed border-line bg-surface px-6 py-12 text-center shadow-sm">
+            <p className="font-display text-2xl uppercase">Bu kun o'yin yo'q</p>
+            <p className="mx-auto mt-2 max-w-sm text-sm text-muted">
+              Bu sana uchun o'yinlar hali qo'shilmagan. Boshqa kunni tanlab ko'ring.
+            </p>
+            <div className="mt-5 flex justify-center gap-2">
+              <Link href="/oyinlar?kun=-1" className="rounded-full border border-line px-4 py-1.5 text-sm font-bold hover:bg-bg">
+                Kecha
+              </Link>
+              <Link href="/oyinlar" className="rounded-full border border-line px-4 py-1.5 text-sm font-bold hover:bg-bg">
+                Bugun
+              </Link>
+              <Link href="/oyinlar?kun=1" className="rounded-full border border-line px-4 py-1.5 text-sm font-bold hover:bg-bg">
+                Ertaga
+              </Link>
+            </div>
+          </div>
         ) : (
-          <div className="space-y-8">
+          <div className="space-y-9">
             {categories.map((cat) => {
               const catGames = games.filter((g) => g.category === cat.slug);
               if (catGames.length === 0) return null;
@@ -139,27 +176,40 @@ export default async function PublicGameCenterPage({ searchParams }: Props) {
 
               return (
                 <section key={cat.slug} aria-labelledby={`oyin-${cat.slug}`}>
-                  <h2 id={`oyin-${cat.slug}`} className="mb-3 flex items-center gap-3 text-xl font-extrabold tracking-tight">
-                    <span className="inline-block h-5 w-1.5 rounded-sm" style={{ backgroundColor: cat.color }} aria-hidden="true" />
+                  <h2 id={`oyin-${cat.slug}`} className="mb-4 flex items-center gap-3 font-display text-2xl uppercase">
+                    <span className="inline-block h-6 w-1.5 rounded-sm" style={{ backgroundColor: cat.color }} aria-hidden="true" />
                     {cat.name}
+                    <span className="rounded-full bg-surface px-2.5 py-0.5 font-sans text-xs font-bold normal-case text-muted ring-1 ring-line">
+                      {catGames.length}
+                    </span>
                   </h2>
                   {groups.map((group) => {
                     const def = FOOTBALL_LEAGUES.find((l) => l.label === group.league);
                     return (
                       <section
                         key={group.league ?? "all"}
-                        className="mb-4 overflow-hidden rounded-xl border border-line bg-surface shadow-sm last:mb-0"
+                        className="mb-5 overflow-hidden rounded-2xl border border-line bg-surface shadow-card last:mb-0"
                       >
                         {group.league && (
-                          <div className="flex items-center gap-3 border-b border-line bg-bg px-4 py-2.5">
-                            {def && <LeagueBadge short={def.short} color={def.color} logo={leagueLogos[def.key]} size="sm" />}
-                            <h3 className="flex-1 truncate text-sm font-extrabold tracking-tight">{group.league}</h3>
+                          <div
+                            className="flex items-center gap-3 border-b border-line bg-gradient-to-r from-bg to-surface px-4 py-3 sm:px-5"
+                            style={{ borderTop: `3px solid ${def?.color ?? cat.color}` }}
+                          >
+                            {def ? (
+                              <LeagueBadge short={def.short} color={def.color} logo={leagueLogos[def.key]} size="md" />
+                            ) : (
+                              <LeagueBadge short={cat.name.slice(0, 2).toUpperCase()} color={cat.color} size="md" />
+                            )}
+                            <div className="min-w-0 flex-1">
+                              <h3 className="truncate font-display text-lg uppercase leading-tight">{group.league}</h3>
+                              <p className="text-xs font-semibold text-muted">{group.items.length} ta o'yin</p>
+                            </div>
                             {def ? (
                               <Link
                                 href={`/oyinlar/ligalar/${def.key}`}
-                                className="shrink-0 text-xs font-bold text-accent hover:underline"
+                                className="shrink-0 rounded-full border border-line bg-surface px-3 py-1.5 text-xs font-bold text-accent shadow-sm hover:bg-bg"
                               >
-                                Jadval va natijalar →
+                                Jadval →
                               </Link>
                             ) : null}
                           </div>
@@ -189,39 +239,45 @@ export default async function PublicGameCenterPage({ searchParams }: Props) {
       </div>
 
       <aside className="lg:sticky lg:top-4 lg:self-start">
-        <div className="rounded border border-line bg-surface p-4">
-          <div className="mb-3 flex items-center justify-between">
-            <h2 className="text-sm font-extrabold uppercase tracking-wide">Mashhur musobaqalar</h2>
+        <div className="overflow-hidden rounded-2xl border border-line bg-surface shadow-card">
+          <div className="flex items-center justify-between border-b border-line bg-gradient-to-r from-bg to-surface px-4 py-3">
+            <h2 className="font-display text-base uppercase tracking-wide">Musobaqalar</h2>
             {sp.liga && (
-              <Link href={`/oyinlar?kun=${sp.kun ?? "0"}`} className="text-xs font-semibold text-muted underline hover:text-ink">
-                Barcha
+              <Link href={filterBase} className="text-xs font-bold text-accent hover:underline">
+                Barchasi
               </Link>
             )}
           </div>
-          <ul className="space-y-1">
+          <ul className="space-y-0.5 p-2">
             {GAME_CENTER_ITEMS.map((item) => {
               const active = sp.liga === item.filter;
               return (
                 <li key={item.filter}>
                   <Link
-                    href={`/oyinlar?kun=${sp.kun ?? "0"}&liga=${encodeURIComponent(item.filter)}`}
-                    className={`flex items-center gap-2.5 rounded px-2.5 py-2 text-sm font-semibold ${
-                      active ? "bg-bg text-ink" : "text-muted hover:bg-bg hover:text-ink"
+                    href={`${filterBase}&liga=${encodeURIComponent(item.filter)}`}
+                    aria-current={active ? "true" : undefined}
+                    className={`flex items-center gap-3 rounded-xl px-2.5 py-2 transition-colors ${
+                      active ? "bg-ink text-bg" : "hover:bg-bg"
                     }`}
                   >
-                    <LeagueBadge short={item.short} color={item.color} logo={item.key ? leagueLogos[item.key] : null} size="sm" />
-                    {item.label}
+                    <LeagueBadge short={item.short} color={item.color} logo={item.key ? leagueLogos[item.key] : null} size="md" />
+                    <span className="min-w-0 flex-1">
+                      <span className={`block truncate text-sm font-bold ${active ? "text-bg" : "text-ink"}`}>{item.label}</span>
+                      <span className={`block truncate text-xs ${active ? "text-bg/70" : "text-muted"}`}>{item.sub}</span>
+                    </span>
                   </Link>
                 </li>
               );
             })}
           </ul>
-          <Link
-            href="/oyinlar/ligalar"
-            className="mt-3 flex items-center justify-center gap-1 rounded border border-line py-2 text-sm font-semibold text-muted hover:bg-bg hover:text-ink"
-          >
-            Barcha ligalar →
-          </Link>
+          <div className="border-t border-line p-2">
+            <Link
+              href="/oyinlar/ligalar"
+              className="flex items-center justify-center gap-1 rounded-xl py-2 text-sm font-bold text-accent hover:bg-bg"
+            >
+              Barcha ligalar →
+            </Link>
+          </div>
         </div>
       </aside>
     </div>
