@@ -12,8 +12,7 @@ import { dateTashkent, formatDate } from "./format";
 import { upsertGames } from "./game-sync";
 import { fetchBoxingGamesAny, fetchLeagueGamesAny, fetchMmaGamesAny, fetchTennisGamesAny } from "./game-sources";
 import { fetchRecentMatchesAllLeagues } from "./football-data";
-import { buildParts, gamesTitle, renderGamesImage } from "./games-image";
-import { getGames } from "./games";
+import { gamesTitle, prepareGamesImages, renderGamesPng } from "./games-image";
 import { upsertMatches, type LeagueMatch } from "./league-store";
 import { FOOTBALL_LEAGUES, type FetchedGame } from "./sports-api";
 import { cleanChannelId, cleanToken, telegramConfigured } from "./telegram";
@@ -158,14 +157,13 @@ export async function postGamesToTelegram(offsets: number[]): Promise<TgGamesRes
   for (const offset of list) {
     const date = dateTashkent(offset);
     const title = gamesTitle(offset, date);
-    const parts = buildParts(await getGames(date));
+    const { parts, images } = await prepareGamesImages(date);
     days.push({ date, title, games: parts.reduce((n, p) => n + p.games, 0), photos: 0 });
     const day = days[days.length - 1];
 
     for (let i = 0; i < parts.length; i++) {
       try {
-        const img = await renderGamesImage({ title, date, part: parts[i], partNo: i + 1, partTotal: parts.length, channelLink: link });
-        const png = await img.arrayBuffer();
+        const png = await renderGamesPng({ title, date, part: parts[i], partNo: i + 1, partTotal: parts.length, channelLink: link, images });
         const url = dayUrl(offset, date);
         const buttons = [{ text: "Saytda ko'rish →", url }, ...(link ? [{ text: "Kanalga obuna", url: link }] : [])];
         const res = await sendPhotoUpload(chat_id, png, buildCaption(title, date, url, link, i + 1, parts.length), {

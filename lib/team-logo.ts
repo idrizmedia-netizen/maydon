@@ -1,6 +1,6 @@
 // Jamoa logotiplarini avtomatik topish - TheSportsDB (bepul, ochiq) API orqali.
-// https://www.thesportsdb.com - "3" bu ommaviy sinov kaliti, taxminan daqiqasiga
-// 30 so'rovga cheklangan, shuning uchun natijalarni ombor (KV)da uzoq muddat keshlaymiz.
+// https://www.thesportsdb.com - "123" bu ommaviy sinov kaliti (eski "3" kaliti o'chirilgan), taxminan
+// daqiqasiga 30 so'rovga cheklangan, shuning uchun natijalarni ombor (KV)da uzoq muddat keshlaymiz.
 //
 // Diqqat: TheSportsDB asosan futbol va yirik xalqaro sport turlarini qamrab oladi.
 // Milliy kurash kabi mahalliy sport turlaridagi jamoalar/sportchilar uchun
@@ -9,8 +9,9 @@
 
 import { kvGet, kvSet } from "./kv";
 
-const API = "https://www.thesportsdb.com/api/v1/json/3/searchteams.php";
-const CACHE_PREFIX = "team-logo:";
+const API = `https://www.thesportsdb.com/api/v1/json/${process.env.THESPORTSDB_KEY || "123"}/searchteams.php`;
+// Prefiks o'zgartirildi: eski "3" kaliti 403 qaytarganda "topilmadi" deb keshlangan yozuvlar endi hisobga olinmaydi.
+const CACHE_PREFIX = "team-logo2:";
 const NOT_FOUND = "__YOQ__"; // topilmagan nomlarni ham keshlab, har safar qayta so'ramaslik uchun
 const CACHE_DAYS = 30;
 
@@ -22,17 +23,18 @@ type SearchTeamsResponse = {
   teams: { strTeamBadge?: string | null }[] | null;
 };
 
-async function fetchLogo(name: string): Promise<string | null> {
+// ok: false - so'rov muvaffaqiyatsiz (limit, tarmoq, 403...): bunda natija keshlanmaydi, keyingi safar qayta uriniladi.
+async function fetchLogo(name: string): Promise<{ ok: boolean; logo: string | null }> {
   try {
     const res = await fetch(`${API}?t=${encodeURIComponent(name)}`, {
       next: { revalidate: 60 * 60 * 24 * CACHE_DAYS },
     });
-    if (!res.ok) return null;
+    if (!res.ok) return { ok: false, logo: null };
     const data = (await res.json()) as SearchTeamsResponse;
     const badge = data.teams?.[0]?.strTeamBadge;
-    return badge ? badge : null;
+    return { ok: true, logo: badge ? badge : null };
   } catch {
-    return null;
+    return { ok: false, logo: null };
   }
 }
 
@@ -45,9 +47,9 @@ export async function getTeamLogo(name: string): Promise<string | null> {
   const cached = await kvGet(key).catch(() => null);
   if (cached !== null) return cached === NOT_FOUND ? null : cached;
 
-  const logo = await fetchLogo(team);
+  const { ok, logo } = await fetchLogo(team);
   // Kesh yozish muvaffaqiyatsiz bo'lsa ham (masalan, baza ulanmagan bo'lsa) sahifa buzilmasin.
-  await kvSet(key, logo ?? NOT_FOUND).catch(() => {});
+  if (ok) await kvSet(key, logo ?? NOT_FOUND).catch(() => {});
   return logo;
 }
 
