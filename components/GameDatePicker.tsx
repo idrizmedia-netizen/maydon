@@ -7,7 +7,7 @@ export default function GameDatePicker({ date, basePath }: { date: string; baseP
   const router = useRouter();
 
   return (
-    <label className="inline-flex items-center gap-1.5 rounded border border-line bg-bg px-2.5 py-1.5 text-sm font-semibold text-muted hover:text-ink">
+    <label className="inline-flex h-9 items-center gap-1.5 rounded-full border border-line bg-surface px-3 text-sm font-semibold text-muted shadow-sm hover:text-ink">
       <span aria-hidden="true">📅</span>
       <span className="sr-only">Sanani tanlang</span>
       <input
