@@ -196,6 +196,27 @@ O'zbekiston Superligasi va Yevropa Ligasi uchun (football-data.org bermaydi) jad
 - **Admin -> Statistika:** kunlik ko'rishlar va noyob tashrifchilar grafigi, eng ko'p o'qilgan maqolalar, ko'p ochilgan liga va jamoalar.
   Hisob maqola, liga va jamoa sahifalari ochilishidan olinadi (bir tashrifchi 30 daqiqada bir marta, botlar sanalmaydi).
 
+### Manbalar zanjiri va diagnostika
+
+Football-data.org bermaydigan musobaqalar uchun o'yinlar bir necha manbadan tartib bilan olinadi (birinchisi xato bersa yoki bo'sh bo'lsa,
+keyingisi sinaladi), kodi `lib/game-sources.ts` da:
+
+| Musobaqa | Manbalar tartibi |
+|---|---|
+| Premier Liga, La Liga, Seriya A, Bundesliga, Ligue 1, Chempionlar Ligasi | football-data.org |
+| Yevropa Ligasi, O'zbekiston Superligasi | ESPN (kalitsiz) -> TheSportsDB |
+| Tennis | ESPN (ATP/WTA) -> TheSportsDB |
+| MMA | ESPN (UFC) -> API-Sports |
+| Boks | TheSportsDB |
+
+ESPN ochiq API'si rasmiy kafolatlangan emas, shuning uchun u ishlamay qolsa, sayt buzilmaydi: shunchaki zaxira manbaga o'tiladi.
+**Admin -> Diagnostika** sahifasi har bir manbaga haqiqiy so'rov yuborib, HTTP holati, o'yinlar soni va xato matnini ko'rsatadi.
+Mavsum tugagan yoki o'yin bo'lmagan kunlarda «0 ta o'yin» normal holat (masalan dekabrda Superliga va tennis).
+
+API'si yo'q yoki ishlamayotgan musobaqalar uchun: admin -> O'yinlar markazi -> **«Ko'plab qo'shish»**: ro'yxatni
+(`18:00 Paxtakor - Nasaf`) nusxalab joylashtirasiz, hammasi bir bosishda qo'shiladi. Hisob (`2:1`) yozilgan o'yin «tugadi» bo'ladi.
+Liga logotipi: «Liga logotiplari» bo'limiga rasm havolasini qo'yasiz.
+
 ## 11. Eski ma'lumotlarni ko'chirish
 
 Izohlar, o'yinlar va maqolalar indeksi endi atomik (Redis hash/set) formatda saqlanadi. Eski yozuvlar sahifalar
