@@ -5,11 +5,11 @@ import { categories, getCategory } from "@/lib/config";
 import { formatDate } from "@/lib/format";
 import { kvMode } from "@/lib/kv";
 import { deleteArticleAction, sendToTelegramAction, toggleDraftAction } from "./actions";
-import { getPostedSet, telegramConfigured } from "@/lib/telegram";
+import { getPostedSet, telegramConfigured, telegramHint } from "@/lib/telegram";
 
 export const dynamic = "force-dynamic";
 
-type Props = { searchParams: Promise<{ kategoriya?: string; ok?: string; tg?: string }> };
+type Props = { searchParams: Promise<{ kategoriya?: string; ok?: string; tg?: string; tgd?: string }> };
 
 const NOTICES: Record<string, { text: string; error?: boolean }> = {
   saqlandi: { text: "Maqola saqlandi. Saytda bir necha soniyada ko'rinadi." },
@@ -78,6 +78,12 @@ export default async function AdminDashboard({ searchParams }: Props) {
           }`}
         >
           {tgNotice.text}
+          {sp.tg === "xato" && (
+            <span className="mt-2 block font-normal">
+              {sp.tgd && <span className="block font-mono text-xs opacity-90">Telegram javobi: {sp.tgd.slice(0, 160)}</span>}
+              <span className="block">{telegramHint(sp.tgd)}</span>
+            </span>
+          )}
         </p>
       )}
 

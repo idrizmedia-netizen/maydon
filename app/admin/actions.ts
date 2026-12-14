@@ -100,14 +100,21 @@ export async function saveArticleAction(_prev: FormState, formData: FormData): P
   let tg = "";
   if (formData.get("telegram") === "on" && formData.get("draft") !== "on") {
     const r = await postArticleToTelegram({ slug: savedSlug, title, excerpt, image, category, tags });
-    tg = telegramStatus(r);
+    tg = telegramQuery(r);
   }
-  redirect(`/admin?ok=saqlandi${tg ? `&tg=${tg}` : ""}`);
+  redirect(`/admin?ok=saqlandi${tg ? `&${tg}` : ""}`);
 }
 
 function telegramStatus(r: TelegramResult): string {
   if (r.ok) return "yuborildi";
   return r.reason === "already_posted" ? "oldin" : r.reason === "not_configured" ? "sozlanmagan" : "xato";
+}
+
+// "tg=xato&tgd=<Telegram xato matni>" - sabab admin sahifasida ko'rinadi
+function telegramQuery(r: TelegramResult): string {
+  const status = telegramStatus(r);
+  const detail = !r.ok && r.detail ? `&tgd=${encodeURIComponent(r.detail.slice(0, 160))}` : "";
+  return `tg=${status}${detail}`;
 }
 
 // Ro'yxatdagi "Telegramga yuborish" tugmasi (qayta yuborish ham shu yerdan)
@@ -120,7 +127,7 @@ export async function sendToTelegramAction(formData: FormData) {
     { slug: a.slug, title: a.title, excerpt: a.excerpt, image: a.image, category: a.category, tags: a.tags },
     formData.get("force") === "1"
   );
-  redirect(`/admin?ok=yangilandi&tg=${telegramStatus(r)}`);
+  redirect(`/admin?ok=yangilandi&${telegramQuery(r)}`);
 }
 
 export async function deleteArticleAction(formData: FormData) {
