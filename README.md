@@ -211,6 +211,12 @@ Oldindan ko'rish: `/api/admin/oyinlar-rasm?kun=0`, `?tur=natijalar&kun=-1`, `?tu
 Kod: `lib/telegram-games.ts`, `lib/games-image.tsx`, `lib/standings-image.tsx`.
 Kerak: `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHANNEL_ID` (yopiq kanal bo'lsa `TELEGRAM_CHANNEL_LINK` ham).
 
+### Logotiplar
+
+Liga logotiplari: football-data ligalari uchun tayyor; Superliga va Yevropa Ligasi uchun avval ESPN, keyin TheSportsDB'dan topilib saqlanadi
+(logotipi yo'q bo'lsa, har 3 soatda avtomatik qidiriladi). Admin -> O'yinlar markazi -> **«Logotiplarni avtomatik yuklash»** darrov qidiradi
+(kecha/bugun/ertangi o'yinlardagi logotipsiz jamoalar ham). Qo'lda havola kiritilsa, u har doim ustun turadi. Kod: `lib/league-logos.ts`.
+
 ### Manbalar zanjiri va diagnostika
 
 Football-data.org bermaydigan musobaqalar uchun o'yinlar bir necha manbadan tartib bilan olinadi (birinchisi xato bersa yoki bo'sh bo'lsa,
@@ -224,7 +230,7 @@ keyingisi sinaladi), kodi `lib/game-sources.ts` da:
 | MMA | ESPN (UFC) -> API-Sports |
 | Boks | TheSportsDB |
 
-ESPN ochiq API'si rasmiy kafolatlangan emas va `site.api.espn.com` Vercel serverlariga ko'pincha 403 (Access Denied) qaytaradi. Shuning uchun avval `site.web.api.espn.com` sinaladi (u bloklanmaydi), keyin eski manzil; o'z proxy manzilingiz bo'lsa, `ESPN_BASE_URL` ga yozing. Hammasi ishlamasa, sayt buzilmaydi: zaxira manbaga (TheSportsDB) o'tiladi.
+ESPN ochiq API'si rasmiy kafolatlangan emas va `site.api.espn.com` Vercel serverlariga ko'pincha 403 (Access Denied) qaytaradi. ESPN futbolda kunlar oralig'ini (`dates=A-B`) rad etib 400 qaytaradi, shuning uchun har kun alohida so'raladi. Avval `site.web.api.espn.com` sinaladi (u bloklanmaydi), keyin eski manzil; o'z proxy manzilingiz bo'lsa, `ESPN_BASE_URL` ga yozing. Hammasi ishlamasa, sayt buzilmaydi: zaxira manbaga (TheSportsDB) o'tiladi.
 **Admin -> Diagnostika** sahifasi har bir manbaga haqiqiy so'rov yuborib, HTTP holati, o'yinlar soni va xato matnini ko'rsatadi.
 Mavsum tugagan yoki o'yin bo'lmagan kunlarda «0 ta o'yin» normal holat (masalan dekabrda Superliga va tennis).
 
