@@ -52,13 +52,14 @@ export async function runDiagnostics(date: string): Promise<Probe[]> {
 
   const jobs: Promise<Probe>[] = [
     // Asosiy ESPN manzili (site.web.api): Vercel'da ishlashi kerak. Eski manzil (site.api) taqqoslash uchun.
-    probe("ESPN (web): Yevropa Ligasi", `${espnWeb}/soccer/uefa.europa/scoreboard?dates=${r}`, eventsCount),
-    probe("ESPN (web): Chempionlar Ligasi (taqqoslash uchun)", `${espnWeb}/soccer/uefa.champions/scoreboard?dates=${r}`, eventsCount),
-    probe("ESPN (web): O'zbekiston Superligasi (uzb.1)", `${espnWeb}/soccer/uzb.1/scoreboard?dates=${r}`, eventsCount),
+    // Futbolda ESPN kunlar oralig'ini rad etadi (400), shuning uchun bitta kun yuboriladi.
+    probe("ESPN (web): Yevropa Ligasi", `${espnWeb}/soccer/uefa.europa/scoreboard?dates=${d}`, eventsCount),
+    probe("ESPN (web): Chempionlar Ligasi (taqqoslash uchun)", `${espnWeb}/soccer/uefa.champions/scoreboard?dates=${d}`, eventsCount),
+    probe("ESPN (web): O'zbekiston Superligasi (uzb.1)", `${espnWeb}/soccer/uzb.1/scoreboard?dates=${d}`, eventsCount),
     probe("ESPN (web): tennis ATP", `${espnWeb}/tennis/atp/scoreboard?dates=${r}`, eventsCount),
     probe("ESPN (web): tennis WTA", `${espnWeb}/tennis/wta/scoreboard?dates=${r}`, eventsCount),
     probe("ESPN (web): MMA (UFC)", `${espnWeb}/mma/ufc/scoreboard?dates=${r}`, eventsCount),
-    probe("ESPN (eski site.api, taqqoslash uchun): Yevropa Ligasi", `${espnOld}/soccer/uefa.europa/scoreboard?dates=${r}`, eventsCount),
+    probe("ESPN (eski site.api, taqqoslash uchun): Yevropa Ligasi", `${espnOld}/soccer/uefa.europa/scoreboard?dates=${d}`, eventsCount),
     probe("TheSportsDB: eski kalit 3 (o'chirilgan, taqqoslash uchun)", tsdb("3"), eventsCount),
     probe("TheSportsDB: kalit 123 (futbol)", tsdb("123"), eventsCount),
     probe("TheSportsDB: boks", `https://www.thesportsdb.com/api/v1/json/${customTsdb || "123"}/eventsday.php?d=${date}&s=Boxing`, eventsCount),

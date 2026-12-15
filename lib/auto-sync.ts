@@ -11,6 +11,7 @@
 //   TheSportsDB jadvallari (Superliga...) har 6 soatda (liga raqami ma'lum bo'lsa)
 //   TheSportsDB        Superliga, Yevropa Ligasi, tennis, boks   har 30 daqiqada
 //   API-Sports (MMA)                      har 6 soatda (bepul reja kuniga 100 so'rov beradi)
+//   liga logotiplari (Superliga...)       logotipi yo'q bo'lsa, har 3 soatda bir marta qidiriladi
 //
 // Tashrifchi kam bo'lgan paytlarda kunlik cron (/api/cron/ligalar) ham yangilab turadi.
 
@@ -22,7 +23,8 @@ import { upsertGames } from "./game-sync";
 import { fetchLeagueScorers, fetchLeagueStandings, fetchRecentMatchesAllLeagues } from "./football-data";
 import { fetchTheSportsDbTable } from "./thesportsdb";
 import { fetchBoxingGamesAny, fetchLeagueGamesAny, fetchMmaGamesAny, fetchTennisGamesAny } from "./game-sources";
-import { getTsdbLeagueMeta, saveScorers, saveStandings, upsertMatches, type LeagueMatch } from "./league-store";
+import { getLeagueLogos, getTsdbLeagueMeta, saveScorers, saveStandings, upsertMatches, type LeagueMatch } from "./league-store";
+import { ensureLeagueLogos } from "./league-logos";
 import { FOOTBALL_LEAGUES, type FetchedGame } from "./sports-api";
 
 const LAST_KEY = "auto:last";
@@ -202,6 +204,15 @@ export async function syncMma(): Promise<boolean> {
 
 let lastRun = 0;
 
+// Logotipi yo'q ligalar (Superliga, Yevropa Ligasi) uchun logotipni topib saqlaydi. Hammasi topilgan bo'lsa, hech narsa qilmaydi.
+export async function syncLogos(): Promise<boolean> {
+  const have = await getLeagueLogos();
+  if (FOOTBALL_LEAGUES.every((l) => have[l.key])) return false;
+  if (!(await lock("logos", 3 * 3600))) return false;
+  await ensureLeagueLogos();
+  return true;
+}
+
 export async function runAutoSync(): Promise<void> {
   if (kvMode() === "none") return;
   // Bir serverda 30 soniyadan tez-tez bazani tekshirmaymiz.
@@ -209,7 +220,7 @@ export async function runAutoSync(): Promise<void> {
   lastRun = Date.now();
   // Avval o'yinlar (liga raqami shu yerda eslab qolinadi), keyin jadval/bombardirlar.
   await Promise.allSettled([syncFootballData(), syncOpenSports(), syncMma()]);
-  await Promise.allSettled([syncStandings(), syncScorers(), syncTsdbTables()]);
+  await Promise.allSettled([syncStandings(), syncScorers(), syncTsdbTables(), syncLogos()]);
 }
 
 // Sahifa ichidan chaqiriladi: javob yuborilgandan keyin yangilashni ishga tushiradi.

@@ -91,7 +91,32 @@ async function espnGet(path: string): Promise<{ ok: true; json: Scoreboard } | F
 
 const ymd = (d: string) => d.replace(/-/g, "");
 // UTC va Toshkent sanalari farq qilgani uchun bir kun oldingidan boshlab so'raymiz, keyin Toshkent sanasi bo'yicha saralaymiz.
-const range = (date: string) => `${ymd(shiftDate(date, -1))}-${ymd(date)}`;
+
+// ESPN futbol scoreboard'i kunlar ORALIG'ini ("20261214-20261215") qabul qilmaydi: noto'g'ri liga nomiga o'xshash bir xil
+// 400 "Failed to get events endpoint" qaytaradi. Shuning uchun har kunni alohida so'raymiz va natijalarni birlashtiramiz.
+async function espnDays(path: string, date: string): Promise<{ ok: true; json: Scoreboard } | Fail> {
+  const days = [ymd(shiftDate(date, -1)), ymd(date)];
+  const results = await Promise.all(days.map((d) => espnGet(`${path}/scoreboard?dates=${d}`)));
+  const good = results.filter((r): r is { ok: true; json: Scoreboard } => r.ok);
+  if (good.length === 0) return results[0] as Fail;
+  const seen = new Set<string>();
+  const events: EspnEvent[] = [];
+  for (const g of good)
+    for (const ev of g.json.events ?? []) {
+      const key = `${ev.name ?? ""}|${ev.competitions?.[0]?.date ?? ev.date ?? ""}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      events.push(ev);
+    }
+  return { ok: true, json: { ...good[0].json, events } };
+}
+
+// Liga logotipini ESPN'dan oladi (scoreboard javobidagi liga ma'lumoti; o'yin bo'lmagan kunda ham keladi).
+export async function espnLeagueLogoSafe(slug: string): Promise<string | null> {
+  const r = await espnGet(`soccer/${slug}/scoreboard`).catch(() => null);
+  const logo = r && r.ok ? r.json.leagues?.[0]?.logos?.[0]?.href : null;
+  return logo && logo.startsWith("https://") ? logo : null;
+}
 
 function mapState(st?: Status): GameStatus | "skip" {
   const name = (st?.type?.name ?? "").toUpperCase();
@@ -117,7 +142,7 @@ const logoOf = (c: Competitor | undefined) => c?.team?.logo ?? c?.athlete?.flag?
 
 export async function fetchEspnSoccerGames(def: LeagueDef, date: string): Promise<SyncResult> {
   if (!def.espnSlug) return { ok: false, reason: "not_found" };
-  const r = await espnGet(`soccer/${def.espnSlug}/scoreboard?dates=${range(date)}`);
+  const r = await espnDays(`soccer/${def.espnSlug}`, date);
   if (!r.ok) return r;
 
   // Liga logotipi (bo'lsa) avtomatik saqlanadi: Yevropa Ligasi logotipi shu yerdan keladi.
@@ -160,7 +185,7 @@ export async function fetchEspnTennisGames(date: string): Promise<SyncResult> {
   let lastFail: Fail | null = null;
 
   for (const tour of ["atp", "wta"]) {
-    const r = await espnGet(`tennis/${tour}/scoreboard?dates=${range(date)}`);
+    const r = await espnDays(`tennis/${tour}`, date);
     if (!r.ok) {
       lastFail = r;
       continue;
@@ -203,7 +228,7 @@ export async function fetchEspnTennisGames(date: string): Promise<SyncResult> {
 /* ---------- MMA (UFC) ---------- */
 
 export async function fetchEspnMmaGames(date: string): Promise<SyncResult> {
-  const r = await espnGet(`mma/ufc/scoreboard?dates=${range(date)}`);
+  const r = await espnDays("mma/ufc", date);
   if (!r.ok) return r;
   const games: FetchedGame[] = [];
   for (const ev of r.json.events ?? []) {
