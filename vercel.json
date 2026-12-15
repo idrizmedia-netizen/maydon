@@ -1,3 +1,6 @@
 {
-  "crons": [{ "path": "/api/cron/ligalar", "schedule": "0 22 * * *" }]
+  "crons": [
+    { "path": "/api/cron/ligalar", "schedule": "0 22 * * *" },
+    { "path": "/api/cron/telegram-oyinlar", "schedule": "0 3 * * *" }
+  ]
 }
