@@ -196,13 +196,19 @@ O'zbekiston Superligasi va Yevropa Ligasi uchun (football-data.org bermaydi) jad
 - **Admin -> Statistika:** kunlik ko'rishlar va noyob tashrifchilar grafigi, eng ko'p o'qilgan maqolalar, ko'p ochilgan liga va jamoalar.
   Hisob maqola, liga va jamoa sahifalari ochilishidan olinadi (bir tashrifchi 30 daqiqada bir marta, botlar sanalmaydi).
 
-### Telegram kanalga kunlik o'yinlar rasmi
+### Telegram kanalga rasm yuborish
 
-Admin -> O'yinlar markazi -> **«Telegram kanalga o'yinlar rasmi»**: Bugun, Ertaga, 3-kun, 4-kun tugmalari yoki «Hammasini yuborish».
-Har kun uchun rasm chiziladi (sayt logotipi, sarlavha, ligalar bo'yicha o'yinlar, pastda sayt va kanal manzili) va kanalga
-«Bugungi o'yinlar» / «Ertangi o'yinlar» / «17 dekabr o'yinlari» izohi, sayt va kanal havolalari bilan yuboriladi.
-Yuborishdan oldin o'yinlar manbalardan yangilanadi. O'yini yo'q kun yuborilmaydi; 12 tadan ko'p o'yin bo'lsa bir necha rasmga bo'linadi.
-Oldindan ko'rish: `/api/admin/oyinlar-rasm?kun=0` (0-3). Kod: `lib/telegram-games.ts`, `lib/games-image.tsx`.
+Admin -> O'yinlar markazi -> **«Telegram kanalga rasm yuborish»**. Uch xil rasm:
+
+1. **O'yinlar jadvali**: Bugun, Ertaga, 3-kun, 4-kun yoki hammasi.
+2. **Natijalar**: Kechagi yoki bugungi tugagan o'yinlar.
+3. **Liga jadvali**: Premier Liga, La Liga, Seriya A, Bundesliga, Ligue 1, Superliga, Yevropa Ligasi. Jadval, oxirgi tur natijalari,
+   eng yaxshi to'purarlar va assistentlar (to'purar/assist faqat football-data ligalari uchun).
+
+Rasmda sayt logotipi, jamoa va liga logolari, pastda sayt va kanal manzili bor; izohda sarlavha («Bugungi o'yinlar»), sayt va kanal linklari.
+Yuborishdan oldin ma'lumotlar manbalardan yangilanadi. O'yini yo'q kun yuborilmaydi; 10 tadan ko'p o'yin bo'lsa bir necha rasmga bo'linadi.
+Oldindan ko'rish: `/api/admin/oyinlar-rasm?kun=0`, `?tur=natijalar&kun=-1`, `?tur=jadval&liga=la-liga`.
+Kod: `lib/telegram-games.ts`, `lib/games-image.tsx`, `lib/standings-image.tsx`.
 Kerak: `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHANNEL_ID` (yopiq kanal bo'lsa `TELEGRAM_CHANNEL_LINK` ham).
 
 ### Manbalar zanjiri va diagnostika
@@ -218,7 +224,7 @@ keyingisi sinaladi), kodi `lib/game-sources.ts` da:
 | MMA | ESPN (UFC) -> API-Sports |
 | Boks | TheSportsDB |
 
-ESPN ochiq API'si rasmiy kafolatlangan emas va Vercel serverlariga ko'pincha 403 (Access Denied) qaytaradi, shuning uchun u ishlamasa, sayt buzilmaydi: shunchaki zaxira manbaga (TheSportsDB) o'tiladi.
+ESPN ochiq API'si rasmiy kafolatlangan emas va `site.api.espn.com` Vercel serverlariga ko'pincha 403 (Access Denied) qaytaradi. Shuning uchun avval `site.web.api.espn.com` sinaladi (u bloklanmaydi), keyin eski manzil; o'z proxy manzilingiz bo'lsa, `ESPN_BASE_URL` ga yozing. Hammasi ishlamasa, sayt buzilmaydi: zaxira manbaga (TheSportsDB) o'tiladi.
 **Admin -> Diagnostika** sahifasi har bir manbaga haqiqiy so'rov yuborib, HTTP holati, o'yinlar soni va xato matnini ko'rsatadi.
 Mavsum tugagan yoki o'yin bo'lmagan kunlarda «0 ta o'yin» normal holat (masalan dekabrda Superliga va tennis).
 
