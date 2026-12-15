@@ -15,6 +15,9 @@ const OVERRIDES: Record<string, string> = {
   "leicester city": "Leicester",
   "aston villa": "Aston Villa",
   "afc bournemouth": "Bournemouth",
+  "brighton hove": "Brighton",
+  "wolverhampton": "Wolves",
+  "nottingham": "Nott'm Forest",
   "paris saint-germain": "PSG",
   "olympique de marseille": "Marseille",
   "olympique lyonnais": "Lyon",
@@ -102,6 +105,12 @@ export function shortTeamName(name: string): string {
 export function latinSafe(text: string): string {
   return text
     .replace(/[ʻʼ‘’`´]/g, "'")
+    .replace(/ł/g, "l")
+    .replace(/Ł/g, "L")
+    .replace(/đ/g, "d")
+    .replace(/Đ/g, "D")
+    .replace(/ı/g, "i")
+    .replace(/İ/g, "I")
     .split("")
     .map((ch) => {
       if (ch.charCodeAt(0) <= 0xff) return ch;

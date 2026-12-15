@@ -257,9 +257,9 @@ type FDScorersResponse = {
   }[];
 };
 
-export async function fetchLeagueScorers(def: LeagueDef): Promise<{ ok: true; rows: Scorer[] } | Fail> {
+export async function fetchLeagueScorers(def: LeagueDef, limit = 30): Promise<{ ok: true; rows: Scorer[] } | Fail> {
   if (!def.footballDataCode) return { ok: false, reason: "not_found" };
-  const res = await fdGet<FDScorersResponse>(`/competitions/${def.footballDataCode}/scorers?limit=30`);
+  const res = await fdGet<FDScorersResponse>(`/competitions/${def.footballDataCode}/scorers?limit=${limit}`);
   if (!res.ok) return res;
   const rows: Scorer[] = (res.data.scorers ?? [])
     .filter((x) => x.player?.name)

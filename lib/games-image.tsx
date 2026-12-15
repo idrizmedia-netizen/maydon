@@ -18,35 +18,42 @@ import { getTeamLogos } from "./team-logo";
 import { latinSafe, shortTeamName } from "./team-name";
 
 export const GAMES_PER_IMAGE = 10;
-const WIDTH = 1080;
+export const WIDTH = 1080;
 const HEAD_H = 310;
 const LEAGUE_H = 84; // liga sarlavhasi
 const CARD_PAD = 12; // kartochka ichki bo'shlig'i (tepa+past)
 const GROUP_GAP = 20; // ligalar orasidagi masofa
 const ROW_H = 100;
-const FOOT_H = 180;
+export const FOOT_H = 180;
 const MIN_H = 700;
 
-const GREEN = "#1B8A4B";
-const MINT = "#7be0a4";
-const GOLD = "#ffd23f";
-const RED = "#ff5d5d";
+export const GREEN = "#1B8A4B";
+export const MINT = "#7be0a4";
+export const GOLD = "#ffd23f";
+export const RED = "#ff5d5d";
 
 export type LeagueMeta = { short: string; color: string; logo: string | null };
 export type ImageGroup = { title: string; meta: LeagueMeta; games: Game[] };
 export type ImagePart = { groups: ImageGroup[]; games: number; leagues: number };
 export type ImagesMap = Record<string, string>; // asl manzil -> data-URL
 
-// "Bugungi o'yinlar", "Ertangi o'yinlar", keyin esa "16 dekabr o'yinlari"
-export function gamesTitle(offset: number, date: string): string {
+export type ImageKind = "oyinlar" | "natijalar";
+
+// "Bugungi o'yinlar", "Ertangi o'yinlar", keyin "16 dekabr o'yinlari"; natijalar uchun "Kechagi natijalar" va h.k.
+export function gamesTitle(offset: number, date: string, kind: ImageKind = "oyinlar"): string {
+  if (kind === "natijalar") {
+    if (offset === 0) return "Bugungi natijalar";
+    if (offset === -1) return "Kechagi natijalar";
+    return `${formatDate(date).replace(/\s\d{4}$/, "")} natijalari`;
+  }
   if (offset === 0) return "Bugungi o'yinlar";
   if (offset === 1) return "Ertangi o'yinlar";
   return `${formatDate(date).replace(/\s\d{4}$/, "")} o'yinlari`;
 }
 
 export function offsetOf(date: string): number {
-  for (let o = 0; o <= 3; o++) if (dateTashkent(o) === date) return o;
-  return -1;
+  for (let o = -3; o <= 3; o++) if (dateTashkent(o) === date) return o;
+  return 99;
 }
 
 const catOf = (slug: string) => categories.find((c) => c.slug === slug);
@@ -138,7 +145,7 @@ async function toDataUri(url: string): Promise<string | null> {
   }
 }
 
-async function prefetchImages(urls: string[]): Promise<ImagesMap> {
+export async function prefetchImages(urls: string[]): Promise<ImagesMap> {
   const unique = Array.from(new Set(urls.filter(Boolean)));
   const entries = await Promise.all(unique.map(async (u) => [u, await toDataUri(u)] as const));
   const out: ImagesMap = {};
@@ -149,8 +156,10 @@ async function prefetchImages(urls: string[]): Promise<ImagesMap> {
 export type PreparedGames = { parts: ImagePart[]; images: ImagesMap };
 
 // Kun o'yinlarini bazadan olib, logotiplarni topadi va yuklab, rasmga tayyorlaydi.
-export async function prepareGamesImages(date: string): Promise<PreparedGames> {
-  const games = await withTeamLogos(await getGames(date));
+export async function prepareGamesImages(date: string, kind: ImageKind = "oyinlar"): Promise<PreparedGames> {
+  const all = await getGames(date);
+  // Natijalar rasmida faqat tugagan o'yinlar (hisobi bor) bo'ladi.
+  const games = await withTeamLogos(kind === "natijalar" ? all.filter((g) => g.status === "tugadi" && g.score1 !== null && g.score2 !== null) : all);
   const leagueLogos = await getLeagueLogos().catch(() => ({} as Record<string, string>));
   const parts = buildParts(games, leagueLogos);
   const urls: string[] = [];
@@ -166,7 +175,7 @@ let logoCache: string | null | undefined;
 
 // Sayt logotipini data-URL sifatida oladi. Vercel'da public/ papkasi funksiya ichida bo'lmasligi mumkin,
 // shuning uchun avval saytning o'zidan yuklaymiz, bo'lmasa fayldan o'qiymiz.
-async function loadSiteLogo(): Promise<string | null> {
+export async function loadSiteLogo(): Promise<string | null> {
   if (logoCache !== undefined) return logoCache;
   const rel = "/brand/maydon-logo-white.png";
   try {
@@ -188,8 +197,8 @@ async function loadSiteLogo(): Promise<string | null> {
 
 /* ---------- Chizish ---------- */
 
-const cut = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1).trimEnd()}…` : s);
-const host = (url: string) => url.replace(/^https?:\/\//, "").replace(/\/$/, "");
+export const cut = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1).trimEnd()}…` : s);
+export const host = (url: string) => url.replace(/^https?:\/\//, "").replace(/\/$/, "");
 const initials = (name: string) => {
   const w = latinSafe(name).replace(/[^\p{L}\p{N}\s]/gu, " ").split(/\s+/).filter(Boolean);
   return (w.length === 1 ? w[0].slice(0, 3) : (w[0]?.[0] ?? "?") + (w[1]?.[0] ?? "")).toUpperCase();
@@ -203,7 +212,7 @@ function nameStyle(text: string): { text: string; size: number } {
   return { text: cut(t, 24), size };
 }
 
-function Crest({ src, name, size, images }: { src?: string | null; name: string; size: number; images: ImagesMap }) {
+export function Crest({ src, name, size, images }: { src?: string | null; name: string; size: number; images: ImagesMap }) {
   const data = src ? images[src] : undefined;
   const inner = Math.round(size * 0.72);
   return (
@@ -250,7 +259,7 @@ function TeamName({ name, align, dim }: { name: string; align: "left" | "right";
   );
 }
 
-function GameRow({ g, first, images }: { g: Game; first: boolean; images: ImagesMap }) {
+function GameRow({ g, first, images, results }: { g: Game; first: boolean; images: ImagesMap; results: boolean }) {
   const live = g.status === "jonli";
   const done = g.status === "tugadi";
   const hasScore = (live || done) && g.score1 !== null && g.score2 !== null;
@@ -274,6 +283,8 @@ function GameRow({ g, first, images }: { g: Game; first: boolean; images: Images
           <div style={{ display: "flex", alignItems: "center", background: "#e5484d", borderRadius: 10, padding: "6px 14px", fontFamily: "Inter", fontWeight: 700, fontSize: 21, color: "#ffffff", letterSpacing: 1 }}>
             JONLI
           </div>
+        ) : done && results ? (
+          <div style={{ display: "flex", fontFamily: "Oswald", fontWeight: 700, fontSize: 30, color: "rgba(255,255,255,0.5)" }}>{g.time || "--:--"}</div>
         ) : done ? (
           <div style={{ display: "flex", fontFamily: "Inter", fontWeight: 700, fontSize: 21, color: "rgba(255,255,255,0.5)", letterSpacing: 1.5 }}>TUGADI</div>
         ) : (
@@ -360,6 +371,7 @@ export type RenderInput = {
   partTotal?: number;
   channelLink: string; // masalan "https://t.me/maydon_uz" yoki ""
   images?: ImagesMap;
+  kind?: ImageKind;
 };
 
 function heightOf(part: ImagePart | null): number {
@@ -435,7 +447,7 @@ async function draw(input: RenderInput, withImages: boolean): Promise<ImageRespo
         {/* O'yinlar */}
         <div style={{ display: "flex", flexDirection: "column", flex: 1 }}>
           {empty ? (
-            <div style={{ display: "flex", fontSize: 34, color: "rgba(255,255,255,0.7)", marginTop: 40 }}>Bu kun uchun o'yinlar hali qo'shilmagan.</div>
+            <div style={{ display: "flex", fontSize: 34, color: "rgba(255,255,255,0.7)", marginTop: 40 }}>{input.kind === "natijalar" ? "Bu kun uchun natijalar hali yo'q." : "Bu kun uchun o'yinlar hali qo'shilmagan."}</div>
           ) : (
             part!.groups.map((gr, gi) => (
               <div key={gi} style={{ display: "flex", flexDirection: "column", flexShrink: 0, marginBottom: GROUP_GAP }}>
@@ -451,7 +463,7 @@ async function draw(input: RenderInput, withImages: boolean): Promise<ImageRespo
                   }}
                 >
                   {gr.games.map((g, i) => (
-                    <GameRow key={g.id} g={g} first={i === 0} images={images} />
+                    <GameRow key={g.id} g={g} first={i === 0} images={images} results={input.kind === "natijalar"} />
                   ))}
                 </div>
               </div>

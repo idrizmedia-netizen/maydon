@@ -11,8 +11,26 @@ import { shiftDate } from "./format";
 import { tashkentDate, tashkentTime, type FetchedGame, type LeagueDef, type SyncFailReason, type SyncResult } from "./sports-api";
 import type { GameStatus } from "./games";
 
-const BASE = "https://site.api.espn.com/apis/site/v2/sports";
-const HEADERS = { "User-Agent": "Mozilla/5.0 (compatible; MaydonBot/1.0)", Accept: "application/json" };
+// ESPN'ning "site.api.espn.com" manzili Vercel (data-markaz) serverlariga Akamai orqali 403 "Access Denied" qaytaradi.
+// Xuddi shu ma'lumotni "site.web.api.espn.com" manzili beradi va u bloklanmaydi (bir necha mustaqil xabar, 2026-dekabr).
+// Shuning uchun avval "web" manzili, keyin eski manzil sinaladi. Har birini ikki xil sarlavha bilan urinib ko'ramiz.
+// Qo'lda boshqarish: Vercel'da ESPN_BASE_URL (masalan, o'z proxy manzilingiz) - u eng birinchi sinaladi.
+const custom = process.env.ESPN_BASE_URL?.trim().replace(/\/$/, "");
+export const ESPN_HOSTS = [
+  ...(custom ? [custom] : []),
+  "https://site.web.api.espn.com/apis/site/v2/sports",
+  "https://site.api.espn.com/apis/site/v2/sports",
+];
+const HEADER_VARIANTS: Record<string, string>[] = [
+  { Accept: "application/json" },
+  {
+    "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36",
+    Accept: "application/json, text/plain, */*",
+    "Accept-Language": "en-US,en;q=0.9",
+  },
+];
+export const ESPN_ATTEMPTS = ESPN_HOSTS.flatMap((base) => HEADER_VARIANTS.map((headers) => ({ base, headers })));
+let goodAttempt = 0; // oxirgi ishlagan variant (server nusxasi ichida eslab qolinadi)
 
 type Fail = { ok: false; reason: SyncFailReason; detail?: string };
 
@@ -41,19 +59,34 @@ export function snippet(text: string): string {
 }
 
 async function espnGet(path: string): Promise<{ ok: true; json: Scoreboard } | Fail> {
-  try {
-    const res = await fetch(`${BASE}/${path}`, { headers: HEADERS, cache: "no-store" });
-    if (res.status === 429) return { ok: false, reason: "rate_limited" };
-    const text = await res.text().catch(() => "");
-    if (!res.ok) return { ok: false, reason: "http_error", detail: `HTTP ${res.status}${text ? `: ${snippet(text)}` : ""}` };
+  // Ishlagan variantdan boshlaymiz, keyin qolganlarini sinaymiz.
+  const order = [goodAttempt, ...ESPN_ATTEMPTS.map((_, i) => i).filter((i) => i !== goodAttempt)];
+  let last: Fail = { ok: false, reason: "network_error" };
+  for (const i of order) {
+    const { base, headers } = ESPN_ATTEMPTS[i];
     try {
-      return { ok: true, json: JSON.parse(text) as Scoreboard };
+      const res = await fetch(`${base}/${path}`, { headers, cache: "no-store", signal: AbortSignal.timeout(8000) });
+      if (res.status === 429) {
+        last = { ok: false, reason: "rate_limited" };
+        continue;
+      }
+      const text = await res.text().catch(() => "");
+      if (!res.ok) {
+        last = { ok: false, reason: "http_error", detail: `HTTP ${res.status}${text ? `: ${snippet(text)}` : ""}` };
+        continue; // 403 va boshqa xatolarda keyingi variantni sinaymiz
+      }
+      try {
+        const json = JSON.parse(text) as Scoreboard;
+        goodAttempt = i;
+        return { ok: true, json };
+      } catch {
+        last = { ok: false, reason: "http_error", detail: "ESPN javobi JSON emas" };
+      }
     } catch {
-      return { ok: false, reason: "http_error", detail: "ESPN javobi JSON emas" };
+      last = { ok: false, reason: "network_error" };
     }
-  } catch {
-    return { ok: false, reason: "network_error" };
   }
+  return last;
 }
 
 const ymd = (d: string) => d.replace(/-/g, "");

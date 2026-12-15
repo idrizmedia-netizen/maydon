@@ -12,9 +12,10 @@ import { dateTashkent, formatDate } from "./format";
 import { upsertGames } from "./game-sync";
 import { fetchBoxingGamesAny, fetchLeagueGamesAny, fetchMmaGamesAny, fetchTennisGamesAny } from "./game-sources";
 import { fetchRecentMatchesAllLeagues } from "./football-data";
-import { gamesTitle, prepareGamesImages, renderGamesPng } from "./games-image";
+import { gamesTitle, prepareGamesImages, renderGamesPng, type ImageKind } from "./games-image";
 import { upsertMatches, type LeagueMatch } from "./league-store";
-import { FOOTBALL_LEAGUES, type FetchedGame } from "./sports-api";
+import { FOOTBALL_LEAGUES, type FetchedGame, type LeagueKey } from "./sports-api";
+import { prepareLeagueImage, renderTablePng } from "./standings-image";
 import { cleanChannelId, cleanToken, telegramConfigured } from "./telegram";
 
 export const TG_DAY_OFFSETS = [0, 1, 2, 3] as const;
@@ -113,6 +114,7 @@ async function sendPhotoUpload(
 export type TgDayResult = { date: string; title: string; games: number; photos: number };
 export type TgGamesResult = {
   ok: boolean;
+  note?: string; // masalan, liga jadvali yuborilganda liga nomi
   sent: number; // yuborilgan rasmlar soni
   days: TgDayResult[];
   reason?: "not_configured" | "local_url" | "telegram_error";
@@ -121,6 +123,21 @@ export type TgGamesResult = {
 
 export function dayUrl(offset: number, date: string): string {
   return offset === 0 ? `${siteConfig.url}/oyinlar` : `${siteConfig.url}/oyinlar?kun=${date}`;
+}
+
+// Umumiy tekshiruvlar: Telegram sozlanganmi va sayt manzili haqiqiymi.
+function precheck(): TgGamesResult | null {
+  if (!telegramConfigured()) return { ok: false, sent: 0, days: [], reason: "not_configured" };
+  if (/^https?:\/\/(localhost|127\.|0\.0\.0\.0)/i.test(siteConfig.url)) {
+    return {
+      ok: false,
+      sent: 0,
+      days: [],
+      reason: "local_url",
+      detail: `Sayt manzili lokal (${siteConfig.url}). Vercel'da NEXT_PUBLIC_SITE_URL ni sayt manziliga o'rnating.`,
+    };
+  }
+  return null;
 }
 
 function buildCaption(title: string, date: string, url: string, link: string, partNo: number, partTotal: number): string {
@@ -133,21 +150,15 @@ function buildCaption(title: string, date: string, url: string, link: string, pa
   return text;
 }
 
-// `offsets`: 0 = bugun, 1 = ertaga, 2 = 3-kun, 3 = 4-kun. O'yini yo'q kun o'tkazib yuboriladi.
-export async function postGamesToTelegram(offsets: number[]): Promise<TgGamesResult> {
+// `offsets`: o'yinlar uchun 0 = bugun, 1 = ertaga, 2 = 3-kun, 3 = 4-kun; natijalar uchun -1 = kecha, 0 = bugun.
+// O'yini (yoki natijasi) yo'q kun o'tkazib yuboriladi.
+export async function postGamesToTelegram(offsets: number[], kind: ImageKind = "oyinlar"): Promise<TgGamesResult> {
   const days: TgDayResult[] = [];
-  if (!telegramConfigured()) return { ok: false, sent: 0, days, reason: "not_configured" };
-  if (/^https?:\/\/(localhost|127\.|0\.0\.0\.0)/i.test(siteConfig.url)) {
-    return {
-      ok: false,
-      sent: 0,
-      days,
-      reason: "local_url",
-      detail: `Sayt manzili lokal (${siteConfig.url}). Vercel'da NEXT_PUBLIC_SITE_URL ni sayt manziliga o'rnating.`,
-    };
-  }
+  const blocked = precheck();
+  if (blocked) return blocked;
 
-  const list = Array.from(new Set(offsets.filter((o) => (TG_DAY_OFFSETS as readonly number[]).includes(o)))).sort((a, b) => a - b);
+  const allowed: readonly number[] = kind === "natijalar" ? [-1, 0] : TG_DAY_OFFSETS;
+  const list = Array.from(new Set(offsets.filter((o) => allowed.includes(o)))).sort((a, b) => a - b);
   await syncGamesForDates(list.map((o) => dateTashkent(o)));
 
   const chat_id = cleanChannelId(process.env.TELEGRAM_CHANNEL_ID);
@@ -156,17 +167,18 @@ export async function postGamesToTelegram(offsets: number[]): Promise<TgGamesRes
 
   for (const offset of list) {
     const date = dateTashkent(offset);
-    const title = gamesTitle(offset, date);
-    const { parts, images } = await prepareGamesImages(date);
+    const title = gamesTitle(offset, date, kind);
+    const { parts, images } = await prepareGamesImages(date, kind);
     days.push({ date, title, games: parts.reduce((n, p) => n + p.games, 0), photos: 0 });
     const day = days[days.length - 1];
 
     for (let i = 0; i < parts.length; i++) {
       try {
-        const png = await renderGamesPng({ title, date, part: parts[i], partNo: i + 1, partTotal: parts.length, channelLink: link, images });
+        const png = await renderGamesPng({ title, date, part: parts[i], partNo: i + 1, partTotal: parts.length, channelLink: link, images, kind });
         const url = dayUrl(offset, date);
+        const caption = buildCaption(title, date, url, link, i + 1, parts.length);
         const buttons = [{ text: "Saytda ko'rish →", url }, ...(link ? [{ text: "Kanalga obuna", url: link }] : [])];
-        const res = await sendPhotoUpload(chat_id, png, buildCaption(title, date, url, link, i + 1, parts.length), {
+        const res = await sendPhotoUpload(chat_id, png, caption, {
           inline_keyboard: [buttons],
         });
         if (!res.ok) return { ok: false, sent, days, reason: "telegram_error", detail: res.description };
@@ -179,4 +191,32 @@ export async function postGamesToTelegram(offsets: number[]): Promise<TgGamesRes
     }
   }
   return { ok: true, sent, days };
+}
+
+// Liga jadvali rasmini yuboradi: jadval, oxirgi tur natijalari, eng yaxshi to'purarlar va assistentlar.
+export async function postLeagueTableToTelegram(key: LeagueKey): Promise<TgGamesResult> {
+  const blocked = precheck();
+  if (blocked) return blocked;
+  const def = FOOTBALL_LEAGUES.find((l) => l.key === key);
+  if (!def) return { ok: false, sent: 0, days: [], reason: "telegram_error", detail: "Liga topilmadi" };
+
+  const prep = await prepareLeagueImage(def);
+  if (!prep.ok) return { ok: false, sent: 0, days: [], reason: "telegram_error", detail: prep.reason, note: def.label };
+
+  const link = channelLink();
+  const url = `${siteConfig.url}/oyinlar/ligalar/${def.key}`;
+  const subtitle = prep.data.played > 0 ? `${prep.data.played}-turdan so'ng jadval` : "Turnir jadvali";
+  const caption =
+    `<b>${esc(def.label)}</b>\n${esc(subtitle)}` +
+    `\n\n🌐 Sayt: ${esc(url)}` +
+    (link ? `\n📢 Kanal: ${esc(link)}` : "");
+  try {
+    const png = await renderTablePng(prep.data, link);
+    const buttons = [{ text: "To'liq jadval →", url }, ...(link ? [{ text: "Kanalga obuna", url: link }] : [])];
+    const res = await sendPhotoUpload(cleanChannelId(process.env.TELEGRAM_CHANNEL_ID), png, caption, { inline_keyboard: [buttons] });
+    if (!res.ok) return { ok: false, sent: 0, days: [], reason: "telegram_error", detail: res.description, note: def.label };
+    return { ok: true, sent: 1, days: [], note: `${def.label}: jadval yuborildi` };
+  } catch (e) {
+    return { ok: false, sent: 0, days: [], reason: "telegram_error", detail: e instanceof Error ? e.message : "rasm yaratib bo'lmadi", note: def.label };
+  }
 }
