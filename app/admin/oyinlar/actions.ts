@@ -23,6 +23,7 @@ import { saveScorers, saveStandings, setLeagueLogo, upsertMatches } from "@/lib/
 import { upsertGames } from "@/lib/game-sync";
 import { fetchBoxingGamesAny, fetchLeagueGamesAny, fetchMmaGamesAny, fetchTennisGamesAny } from "@/lib/game-sources";
 import { parseBulkGames } from "@/lib/bulk-games";
+import { ensureLeagueLogos, warmTeamLogos } from "@/lib/league-logos";
 import { postGamesToTelegram, postLeagueTableToTelegram, type TgGamesResult } from "@/lib/telegram-games";
 
 async function requireAdmin() {
@@ -273,4 +274,20 @@ export async function postResultsToTelegramAction(offsets: number[], tab: number
 export async function postLeagueTableToTelegramAction(league: LeagueKey, tab: number, _formData: FormData) {
   await requireAdmin();
   finishTelegram(await postLeagueTableToTelegram(league), tab, "jadval");
+}
+
+// Logotipi yo'q ligalar va jamoalar uchun logotiplarni avtomatik qidirib, saqlaydi.
+export async function syncLogosAction(tab: number, _formData: FormData) {
+  await requireAdmin();
+  const [leagues, teams] = await Promise.all([ensureLeagueLogos(), warmTeamLogos()]);
+  revalidateTag("kv");
+  revalidatePath("/admin/oyinlar");
+  revalidatePath("/oyinlar");
+
+  const q = new URLSearchParams({ lg: "ok", lgt: String(teams.teamsFound) });
+  if (tab !== 0) q.set("kun", String(tab));
+  if (leagues.savedLeagues.length) q.set("lgn", leagues.savedLeagues.join(", ").slice(0, 160));
+  if (leagues.missingLeagues.length) q.set("lgm", leagues.missingLeagues.join(", ").slice(0, 160));
+  if (teams.teamsMissing.length) q.set("lgx", teams.teamsMissing.slice(0, 8).join(", ").slice(0, 160));
+  redirect(`/admin/oyinlar?${q.toString()}`);
 }

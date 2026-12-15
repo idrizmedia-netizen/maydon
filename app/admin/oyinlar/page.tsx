@@ -3,7 +3,7 @@ import Link from "next/link";
 import { categories } from "@/lib/config";
 import { getGames, type Game } from "@/lib/games";
 import { dateTashkent, formatDate } from "@/lib/format";
-import { addBulkGamesAction, addGameAction, deleteGameAction, postGamesToTelegramAction, postLeagueTableToTelegramAction, postResultsToTelegramAction, syncBoxingAction, syncLeagueAction, setLeagueLogoAction, syncLeagueTablesAction, syncMmaAction, syncTennisAction, updateGameAction } from "./actions";
+import { addBulkGamesAction, addGameAction, deleteGameAction, postGamesToTelegramAction, postLeagueTableToTelegramAction, postResultsToTelegramAction, syncBoxingAction, syncLeagueAction, syncLogosAction, setLeagueLogoAction, syncLeagueTablesAction, syncMmaAction, syncTennisAction, updateGameAction } from "./actions";
 import { getTeamLogos } from "@/lib/team-logo";
 import { FOOTBALL_LEAGUES } from "@/lib/sports-api";
 import { kvMode } from "@/lib/kv";
@@ -58,7 +58,7 @@ const LEAGUE_LABELS: Record<string, string> = {
 };
 
 type Props = {
-  searchParams: Promise<{ kun?: string; sync?: string; league?: string; logo?: string; count?: string; reason?: string; detail?: string; bulk?: string; skipped?: string; tg?: string; tgsent?: string; tgdays?: string; tgreason?: string; tgdetail?: string; tgkind?: string; tgnote?: string }>;
+  searchParams: Promise<{ kun?: string; sync?: string; league?: string; logo?: string; count?: string; reason?: string; detail?: string; bulk?: string; skipped?: string; tg?: string; tgsent?: string; tgdays?: string; tgreason?: string; tgdetail?: string; tgkind?: string; tgnote?: string; lg?: string; lgn?: string; lgm?: string; lgt?: string; lgx?: string }>;
 };
 
 export default async function GameCenterPage({ searchParams }: Props) {
@@ -179,13 +179,35 @@ export default async function GameCenterPage({ searchParams }: Props) {
         </div>
       )}
 
+      {sp.lg === "ok" && (
+        <div className="mb-6 rounded border border-[#1B8A4B] bg-[#1B8A4B]/10 px-4 py-3 text-sm font-semibold text-[#1B8A4B]">
+          <p>Logotiplar tekshirildi.</p>
+          <ul className="mt-1 font-normal">
+            {sp.lgn && <li>Liga logotipi topildi: {sp.lgn}</li>}
+            {sp.lgt && <li>Jamoa logotiplari topildi: {sp.lgt} ta</li>}
+            {sp.lgm && <li className="text-[#A16207]">Liga logotipi topilmadi: {sp.lgm}. Quyidagi «Liga logotiplari» bo'limida havola kiritishingiz mumkin.</li>}
+            {sp.lgx && <li className="text-[#A16207]">Logotipi topilmagan jamoalar: {sp.lgx}</li>}
+            {!sp.lgn && !sp.lgm && !sp.lgx && <li>Yangi qo'shiladigan logotip yo'q: hammasi joyida.</li>}
+          </ul>
+        </div>
+      )}
+
+      <div className="mb-4 flex flex-wrap items-center gap-3">
+        <form action={syncLogosAction.bind(null, offset)}>
+          <button type="submit" className="rounded border border-line bg-bg px-3.5 py-2 text-sm font-semibold hover:bg-line">
+            🖼 Logotiplarni avtomatik yuklash
+          </button>
+        </form>
+        <p className="text-xs text-muted">Logotipi yo'q ligalar va kecha/bugun/ertangi o'yinlardagi jamoalar uchun logotip qidiriladi.</p>
+      </div>
+
       <details className="mb-8 rounded border border-line bg-surface">
         <summary className="cursor-pointer px-4 py-3 text-sm font-bold">Liga logotiplari (ixtiyoriy)</summary>
         <div className="space-y-3 border-t border-line p-4">
           <p className="text-xs text-muted">
-            Logotiplar football-data.org'dan avtomatik olinadi. O'zingizning rasmingizni qo'ymoqchi bo'lsangiz (yoki
-            avtomatik logotip chiqmagan liga uchun, masalan O'zbekiston Superligasi), shaffof fonli PNG/SVG rasmning
-            https:// havolasini kiriting. Bo'sh qoldirib saqlasangiz, avtomatik logotipga qaytadi.
+            Logotiplar football-data.org, ESPN va TheSportsDB'dan avtomatik olinadi (yuqoridagi tugma bilan darrov
+            yuklash mumkin). O'zingizning rasmingizni qo'ymoqchi bo'lsangiz (yoki avtomatik topilmagan liga uchun),
+            shaffof fonli PNG/SVG rasmning https:// havolasini kiriting. Bo'sh qoldirib saqlasangiz, avtomatik logotipga qaytadi.
           </p>
           {FOOTBALL_LEAGUES.map((l) => (
             <form key={l.key} action={setLeagueLogoAction.bind(null, l.key)} className="flex flex-wrap items-center gap-3">
