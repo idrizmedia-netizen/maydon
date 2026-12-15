@@ -23,7 +23,7 @@ import { saveScorers, saveStandings, setLeagueLogo, upsertMatches } from "@/lib/
 import { upsertGames } from "@/lib/game-sync";
 import { fetchBoxingGamesAny, fetchLeagueGamesAny, fetchMmaGamesAny, fetchTennisGamesAny } from "@/lib/game-sources";
 import { parseBulkGames } from "@/lib/bulk-games";
-import { postGamesToTelegram } from "@/lib/telegram-games";
+import { postGamesToTelegram, postLeagueTableToTelegram, type TgGamesResult } from "@/lib/telegram-games";
 
 async function requireAdmin() {
   const ok = await verifySession((await cookies()).get(SESSION_COOKIE)?.value);
@@ -237,22 +237,40 @@ export async function addBulkGamesAction(formData: FormData) {
   redirect(`/admin/oyinlar?${q.toString()}`);
 }
 
-// Tanlangan kunlar o'yinlarini (0 = bugun, 1 = ertaga, 2 = 3-kun, 3 = 4-kun) rasm qilib Telegram kanalga yuboradi.
-// Yuborishdan oldin o'yinlar manbalardan yangilanadi (lib/telegram-games.ts). `tab` - admin sahifasida qaysi kun
-// tabida turilgani (natijadan keyin shu tabga qaytariladi).
-export async function postGamesToTelegramAction(offsets: number[], tab: number, _formData: FormData) {
-  await requireAdmin();
-  const res = await postGamesToTelegram(offsets);
+// Telegram'ga yuborishdan keyin: keshni yangilab, natijani admin sahifasida ko'rsatish uchun qaytaramiz.
+// `tab` - admin sahifasida qaysi kun tabida turilgani (natijadan keyin shu tabga qaytariladi).
+function finishTelegram(res: TgGamesResult, tab: number, kind: "oyinlar" | "natijalar" | "jadval"): never {
   revalidateTag("kv");
   revalidatePath("/admin/oyinlar");
   revalidatePath("/oyinlar");
 
   const q = new URLSearchParams({ tg: res.ok ? "ok" : "err", tgsent: String(res.sent) });
   if (tab !== 0) q.set("kun", String(tab));
+  if (kind === "natijalar") q.set("tgkind", "natijalar");
   if (res.days.length) q.set("tgdays", res.days.map((d) => `${d.date}:${d.games}`).join(","));
+  if (res.note) q.set("tgnote", res.note.slice(0, 120));
   if (!res.ok) {
     if (res.reason) q.set("tgreason", res.reason);
     if (res.detail) q.set("tgdetail", res.detail.slice(0, 200));
   }
   redirect(`/admin/oyinlar?${q.toString()}`);
+}
+
+// Tanlangan kunlar o'yinlarini (0 = bugun, 1 = ertaga, 2 = 3-kun, 3 = 4-kun) rasm qilib Telegram kanalga yuboradi.
+// Yuborishdan oldin o'yinlar manbalardan yangilanadi (lib/telegram-games.ts).
+export async function postGamesToTelegramAction(offsets: number[], tab: number, _formData: FormData) {
+  await requireAdmin();
+  finishTelegram(await postGamesToTelegram(offsets, "oyinlar"), tab, "oyinlar");
+}
+
+// Tugagan o'yinlar natijalari rasmi (-1 = kecha, 0 = bugun).
+export async function postResultsToTelegramAction(offsets: number[], tab: number, _formData: FormData) {
+  await requireAdmin();
+  finishTelegram(await postGamesToTelegram(offsets, "natijalar"), tab, "natijalar");
+}
+
+// Liga jadvali rasmi: jadval + oxirgi tur natijalari + eng yaxshi to'purarlar va assistentlar.
+export async function postLeagueTableToTelegramAction(league: LeagueKey, tab: number, _formData: FormData) {
+  await requireAdmin();
+  finishTelegram(await postLeagueTableToTelegram(league), tab, "jadval");
 }
