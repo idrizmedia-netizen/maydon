@@ -58,7 +58,7 @@ const LEAGUE_LABELS: Record<string, string> = {
 };
 
 type Props = {
-  searchParams: Promise<{ kun?: string; sync?: string; league?: string; logo?: string; count?: string; reason?: string; detail?: string; bulk?: string; skipped?: string; tg?: string; tgsent?: string; tgdays?: string; tgreason?: string; tgdetail?: string; tgkind?: string; tgnote?: string; lg?: string; lgn?: string; lgm?: string; lgt?: string; lgx?: string }>;
+  searchParams: Promise<{ kun?: string; sync?: string; league?: string; logo?: string; count?: string; reason?: string; detail?: string; bulk?: string; skipped?: string; tg?: string; tgsent?: string; tgdays?: string; tgreason?: string; tgdetail?: string; tgkind?: string; tgnote?: string; tgsport?: string; lg?: string; lgn?: string; lgm?: string; lgt?: string; lgx?: string }>;
 };
 
 export default async function GameCenterPage({ searchParams }: Props) {
@@ -121,7 +121,7 @@ export default async function GameCenterPage({ searchParams }: Props) {
     .split(",")
     .map((x) => x.split(":"))
     .filter(([d]) => /^\d{4}-\d{2}-\d{2}$/.test(d ?? ""))
-    .map(([date, games]) => ({ date, games: Number(games) || 0, title: gamesTitle(offsetOf(date), date, sp.tgkind === "natijalar" ? "natijalar" : "oyinlar") }));
+    .map(([date, games]) => ({ date, games: Number(games) || 0, title: gamesTitle(offsetOf(date), date, sp.tgkind === "natijalar" ? "natijalar" : "oyinlar", sp.tgsport ?? "all") }));
   const tgOk = telegramConfigured();
   const tgLink = channelLink();
 
@@ -173,9 +173,15 @@ export default async function GameCenterPage({ searchParams }: Props) {
       {sp.logo === "ok" && (
         <div className="mb-6 rounded border border-[#1B8A4B] bg-[#1B8A4B]/10 px-4 py-3 text-sm font-semibold text-[#1B8A4B]">Liga logotipi saqlandi.</div>
       )}
+      {sp.logo === "format" && (
+        <div className="mb-6 rounded border border-[#C93B3B] bg-[#C93B3B]/10 px-4 py-3 text-sm font-semibold text-[#C93B3B]">Faqat PNG, JPG yoki WebP rasm yuklash mumkin.</div>
+      )}
+      {sp.logo === "katta" && (
+        <div className="mb-6 rounded border border-[#C93B3B] bg-[#C93B3B]/10 px-4 py-3 text-sm font-semibold text-[#C93B3B]">Rasm juda katta (600 KB dan oshmasin). Kichikroq PNG yuklang.</div>
+      )}
       {sp.logo === "xato" && (
         <div className="mb-6 rounded border border-[#C93B3B] bg-[#C93B3B]/10 px-4 py-3 text-sm font-semibold text-[#C93B3B]">
-          Logotip manzili noto'g'ri. U https:// bilan boshlanadigan rasm havolasi bo'lishi kerak.
+          Logotip saqlanmadi. Havola https:// bilan boshlanishi kerak (yoki rasm faylini yuklang).
         </div>
       )}
 
@@ -207,7 +213,7 @@ export default async function GameCenterPage({ searchParams }: Props) {
           <p className="text-xs text-muted">
             Logotiplar football-data.org, ESPN va TheSportsDB'dan avtomatik olinadi (yuqoridagi tugma bilan darrov
             yuklash mumkin). O'zingizning rasmingizni qo'ymoqchi bo'lsangiz (yoki avtomatik topilmagan liga uchun),
-            shaffof fonli PNG/SVG rasmning https:// havolasini kiriting. Bo'sh qoldirib saqlasangiz, avtomatik logotipga qaytadi.
+            shaffof fonli rasmning https:// havolasini kiriting yoki kompyuterdan PNG/JPG/WebP fayl tanlang (600 KB gacha). Ikkalasini bo'sh qoldirib saqlasangiz, avtomatik logotipga qaytadi.
           </p>
           {FOOTBALL_LEAGUES.map((l) => (
             <form key={l.key} action={setLeagueLogoAction.bind(null, l.key)} className="flex flex-wrap items-center gap-3">
@@ -219,6 +225,7 @@ export default async function GameCenterPage({ searchParams }: Props) {
                 placeholder="https://.../logo.png"
                 className="min-w-[14rem] flex-1 rounded border border-line bg-bg px-3 py-2 text-sm"
               />
+              <input name="file" type="file" accept="image/png,image/jpeg,image/webp" className="max-w-[13rem] text-xs text-muted" />
               <button type="submit" className="rounded border border-line bg-bg px-3.5 py-2 text-sm font-semibold hover:bg-line">
                 Saqlash
               </button>
@@ -382,7 +389,7 @@ export default async function GameCenterPage({ searchParams }: Props) {
             Kanal havolasi aniqlanmadi, rasmda ko'rinmaydi. Kanal ID raqamli bo'lsa, Vercel'ga TELEGRAM_CHANNEL_LINK=https://t.me/kanal_nomi qo'shing.
           </p>
         )}
-        <h3 className="mb-2 mt-1 text-sm font-extrabold">1. O'yinlar jadvali</h3>
+        <h3 className="mb-2 mt-1 text-sm font-extrabold">1. Futbol o'yinlari jadvali</h3>
         <div className="flex flex-wrap gap-2">
           {[
             { offsets: [0], label: "Bugun" },
@@ -390,7 +397,7 @@ export default async function GameCenterPage({ searchParams }: Props) {
             { offsets: [2], label: `3-kun (${formatDate(dateTashkent(2)).replace(/\s\d{4}$/, "")})` },
             { offsets: [3], label: `4-kun (${formatDate(dateTashkent(3)).replace(/\s\d{4}$/, "")})` },
           ].map((b) => (
-            <form key={b.label} action={postGamesToTelegramAction.bind(null, b.offsets, offset)}>
+            <form key={b.label} action={postGamesToTelegramAction.bind(null, b.offsets, offset, "futbol")}>
               <button
                 type="submit"
                 disabled={!tgOk}
@@ -400,7 +407,7 @@ export default async function GameCenterPage({ searchParams }: Props) {
               </button>
             </form>
           ))}
-          <form action={postGamesToTelegramAction.bind(null, [0, 1, 2, 3], offset)}>
+          <form action={postGamesToTelegramAction.bind(null, [0, 1, 2, 3], offset, "futbol")}>
             <button
               type="submit"
               disabled={!tgOk}
@@ -411,13 +418,13 @@ export default async function GameCenterPage({ searchParams }: Props) {
           </form>
         </div>
 
-        <h3 className="mb-2 mt-5 text-sm font-extrabold">2. Natijalar (faqat tugagan o'yinlar)</h3>
+        <h3 className="mb-2 mt-5 text-sm font-extrabold">2. Futbol natijalari (faqat tugagan o'yinlar)</h3>
         <div className="flex flex-wrap gap-2">
           {[
             { offsets: [-1], label: "Kechagi natijalar" },
             { offsets: [0], label: "Bugungi natijalar" },
           ].map((b) => (
-            <form key={b.label} action={postResultsToTelegramAction.bind(null, b.offsets, offset)}>
+            <form key={b.label} action={postResultsToTelegramAction.bind(null, b.offsets, offset, "futbol")}>
               <button
                 type="submit"
                 disabled={!tgOk}
@@ -444,13 +451,47 @@ export default async function GameCenterPage({ searchParams }: Props) {
           ))}
         </div>
 
+        <h3 className="mb-2 mt-5 text-sm font-extrabold">4. Boshqa sport turlari (har biri alohida rasm)</h3>
+        <div className="space-y-2">
+          {categories
+            .filter((c) => c.slug !== "futbol")
+            .map((c) => (
+              <div key={c.slug} className="flex flex-wrap items-center gap-2">
+                <span className="w-20 text-sm font-semibold">{c.name}</span>
+                {[
+                  { kind: "oyinlar", offsets: [0], label: "Bugungi o'yinlar" },
+                  { kind: "oyinlar", offsets: [1], label: "Ertangi o'yinlar" },
+                  { kind: "natijalar", offsets: [-1], label: "Kechagi natijalar" },
+                  { kind: "natijalar", offsets: [0], label: "Bugungi natijalar" },
+                ].map((b) => (
+                  <form
+                    key={b.label}
+                    action={(b.kind === "oyinlar" ? postGamesToTelegramAction : postResultsToTelegramAction).bind(null, b.offsets, offset, c.slug)}
+                  >
+                    <button
+                      type="submit"
+                      disabled={!tgOk}
+                      className="rounded border border-line bg-bg px-3 py-1.5 text-sm font-semibold hover:bg-line disabled:cursor-not-allowed disabled:opacity-50"
+                    >
+                      ✈️ {b.label}
+                    </button>
+                  </form>
+                ))}
+              </div>
+            ))}
+        </div>
+
         <p className="mt-4 text-xs text-muted">
           Oldindan ko'rish (Telegram'ga yubormasdan):{" "}
           {[
-            { href: "/api/admin/oyinlar-rasm?kun=0", label: "bugungi o'yinlar" },
-            { href: "/api/admin/oyinlar-rasm?kun=1", label: "ertangi o'yinlar" },
-            { href: "/api/admin/oyinlar-rasm?tur=natijalar&kun=-1", label: "kechagi natijalar" },
-            { href: "/api/admin/oyinlar-rasm?tur=natijalar&kun=0", label: "bugungi natijalar" },
+            { href: "/api/admin/oyinlar-rasm?kun=0&sport=futbol", label: "bugungi o'yinlar" },
+            { href: "/api/admin/oyinlar-rasm?kun=1&sport=futbol", label: "ertangi o'yinlar" },
+            { href: "/api/admin/oyinlar-rasm?tur=natijalar&kun=-1&sport=futbol", label: "kechagi natijalar" },
+            { href: "/api/admin/oyinlar-rasm?tur=natijalar&kun=0&sport=futbol", label: "bugungi natijalar" },
+            ...["tennis", "mma", "boks"].flatMap((sp2) => [
+              { href: `/api/admin/oyinlar-rasm?kun=0&sport=${sp2}`, label: `${sp2} bugun` },
+              { href: `/api/admin/oyinlar-rasm?tur=natijalar&kun=-1&sport=${sp2}`, label: `${sp2} kecha` },
+            ]),
             ...tableLeagues().map((l) => ({ href: `/api/admin/oyinlar-rasm?tur=jadval&liga=${l.key}`, label: `${l.short} jadvali` })),
           ].map((l) => (
             <a

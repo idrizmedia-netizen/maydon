@@ -24,6 +24,7 @@ import { upsertGames } from "@/lib/game-sync";
 import { fetchBoxingGamesAny, fetchLeagueGamesAny, fetchMmaGamesAny, fetchTennisGamesAny } from "@/lib/game-sources";
 import { parseBulkGames } from "@/lib/bulk-games";
 import { ensureLeagueLogos, warmTeamLogos } from "@/lib/league-logos";
+import { kvSet } from "@/lib/kv";
 import { postGamesToTelegram, postLeagueTableToTelegram, type TgGamesResult } from "@/lib/telegram-games";
 
 async function requireAdmin() {
@@ -204,8 +205,26 @@ export type { SyncFailReason };
 export async function setLeagueLogoAction(leagueKey: LeagueKey, formData: FormData) {
   await requireAdmin();
   if (!FOOTBALL_LEAGUES.some((l) => l.key === leagueKey)) return;
+  const file = formData.get("file");
+  if (file instanceof File && file.size > 0) {
+    // Kompyuterdan yuklangan rasm: bazada saqlanadi (maqola rasmlari bilan bir xil usul), liga unga havola qiladi.
+    const type = file.type === "image/jpeg" ? "jpeg" : file.type === "image/png" ? "png" : file.type === "image/webp" ? "webp" : null;
+    if (!type) redirect(`/admin/oyinlar?logo=format&league=${leagueKey}`);
+    if (file.size > 600_000) redirect(`/admin/oyinlar?logo=katta&league=${leagueKey}`);
+    const id = crypto.randomUUID().replace(/-/g, "").slice(0, 16);
+    try {
+      await kvSet(`img:${id}`, JSON.stringify({ type, data: Buffer.from(await file.arrayBuffer()).toString("base64") }));
+    } catch {
+      redirect(`/admin/oyinlar?logo=xato&league=${leagueKey}`);
+    }
+    const saved = await setLeagueLogo(leagueKey, `/api/img/${id}`);
+    revalidateTag("kv");
+    revalidatePath("/oyinlar", "layout");
+    redirect(`/admin/oyinlar?logo=${saved ? "ok" : "xato"}&league=${leagueKey}`);
+  }
   const url = String(formData.get("url") ?? "");
   const ok = await setLeagueLogo(leagueKey, url);
+  revalidateTag("kv");
   revalidatePath("/oyinlar", "layout");
   redirect(`/admin/oyinlar?logo=${ok ? "ok" : "xato"}&league=${leagueKey}`);
 }
@@ -240,7 +259,7 @@ export async function addBulkGamesAction(formData: FormData) {
 
 // Telegram'ga yuborishdan keyin: keshni yangilab, natijani admin sahifasida ko'rsatish uchun qaytaramiz.
 // `tab` - admin sahifasida qaysi kun tabida turilgani (natijadan keyin shu tabga qaytariladi).
-function finishTelegram(res: TgGamesResult, tab: number, kind: "oyinlar" | "natijalar" | "jadval"): never {
+function finishTelegram(res: TgGamesResult, tab: number, kind: "oyinlar" | "natijalar" | "jadval", sport = "all"): never {
   revalidateTag("kv");
   revalidatePath("/admin/oyinlar");
   revalidatePath("/oyinlar");
@@ -248,6 +267,7 @@ function finishTelegram(res: TgGamesResult, tab: number, kind: "oyinlar" | "nati
   const q = new URLSearchParams({ tg: res.ok ? "ok" : "err", tgsent: String(res.sent) });
   if (tab !== 0) q.set("kun", String(tab));
   if (kind === "natijalar") q.set("tgkind", "natijalar");
+  if (sport !== "all") q.set("tgsport", sport);
   if (res.days.length) q.set("tgdays", res.days.map((d) => `${d.date}:${d.games}`).join(","));
   if (res.note) q.set("tgnote", res.note.slice(0, 120));
   if (!res.ok) {
@@ -259,15 +279,15 @@ function finishTelegram(res: TgGamesResult, tab: number, kind: "oyinlar" | "nati
 
 // Tanlangan kunlar o'yinlarini (0 = bugun, 1 = ertaga, 2 = 3-kun, 3 = 4-kun) rasm qilib Telegram kanalga yuboradi.
 // Yuborishdan oldin o'yinlar manbalardan yangilanadi (lib/telegram-games.ts).
-export async function postGamesToTelegramAction(offsets: number[], tab: number, _formData: FormData) {
+export async function postGamesToTelegramAction(offsets: number[], tab: number, sport: string, _formData: FormData) {
   await requireAdmin();
-  finishTelegram(await postGamesToTelegram(offsets, "oyinlar"), tab, "oyinlar");
+  finishTelegram(await postGamesToTelegram(offsets, "oyinlar", { sport }), tab, "oyinlar", sport);
 }
 
 // Tugagan o'yinlar natijalari rasmi (-1 = kecha, 0 = bugun).
-export async function postResultsToTelegramAction(offsets: number[], tab: number, _formData: FormData) {
+export async function postResultsToTelegramAction(offsets: number[], tab: number, sport: string, _formData: FormData) {
   await requireAdmin();
-  finishTelegram(await postGamesToTelegram(offsets, "natijalar"), tab, "natijalar");
+  finishTelegram(await postGamesToTelegram(offsets, "natijalar", { sport }), tab, "natijalar", sport);
 }
 
 // Liga jadvali rasmi: jadval + oxirgi tur natijalari + eng yaxshi to'purarlar va assistentlar.
