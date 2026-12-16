@@ -106,7 +106,8 @@ export async function setLeagueLogo(league: string, url: string): Promise<boolea
     await kvDel(logoKey(league));
     return true;
   }
-  if (clean.length > 500 || !/^https:\/\/\S+$/.test(clean)) return false;
+  // https:// havola yoki admin yuklagan rasm (/api/img/<id>)
+  if (clean.length > 500 || !(/^https:\/\/\S+$/.test(clean) || /^\/api\/img\/[a-z0-9]{8,32}$/.test(clean))) return false;
   await kvSet(logoKey(league), clean);
   return true;
 }

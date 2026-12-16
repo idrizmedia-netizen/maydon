@@ -121,8 +121,12 @@ export type TgGamesResult = {
   detail?: string;
 };
 
-export function dayUrl(offset: number, date: string): string {
-  return offset === 0 ? `${siteConfig.url}/oyinlar` : `${siteConfig.url}/oyinlar?kun=${date}`;
+export function dayUrl(offset: number, date: string, sport = "all"): string {
+  const params: string[] = [];
+  if (offset !== 0) params.push(`kun=${date}`);
+  // Sport sahifasi: /oyinlar?liga=tennis (futbol va aralash rasmlar umumiy sahifaga olib boradi)
+  if (sport !== "all" && sport !== "futbol") params.push(`liga=${encodeURIComponent(sport)}`);
+  return `${siteConfig.url}/oyinlar${params.length ? `?${params.join("&")}` : ""}`;
 }
 
 // Umumiy tekshiruvlar: Telegram sozlanganmi va sayt manzili haqiqiymi.
@@ -152,14 +156,21 @@ function buildCaption(title: string, date: string, url: string, link: string, pa
 
 // `offsets`: o'yinlar uchun 0 = bugun, 1 = ertaga, 2 = 3-kun, 3 = 4-kun; natijalar uchun -1 = kecha, 0 = bugun.
 // O'yini (yoki natijasi) yo'q kun o'tkazib yuboriladi.
-export async function postGamesToTelegram(offsets: number[], kind: ImageKind = "oyinlar"): Promise<TgGamesResult> {
+// `sport`: "futbol", "tennis", "mma", "boks", ... (kategoriya slug'i) yoki "all" (hammasi aralash).
+// `sync: false` - o'yinlarni manbalardan yangilamaslik (ketma-ket bir nechta rasm yuborilganda, yangilash bir marta oldindan qilingan bo'lsa).
+export async function postGamesToTelegram(
+  offsets: number[],
+  kind: ImageKind = "oyinlar",
+  opts: { sport?: string; sync?: boolean } = {}
+): Promise<TgGamesResult> {
+  const sport = opts.sport ?? "all";
   const days: TgDayResult[] = [];
   const blocked = precheck();
   if (blocked) return blocked;
 
   const allowed: readonly number[] = kind === "natijalar" ? [-1, 0] : TG_DAY_OFFSETS;
   const list = Array.from(new Set(offsets.filter((o) => allowed.includes(o)))).sort((a, b) => a - b);
-  await syncGamesForDates(list.map((o) => dateTashkent(o)));
+  if (opts.sync !== false) await syncGamesForDates(list.map((o) => dateTashkent(o)));
 
   const chat_id = cleanChannelId(process.env.TELEGRAM_CHANNEL_ID);
   const link = channelLink();
@@ -167,15 +178,15 @@ export async function postGamesToTelegram(offsets: number[], kind: ImageKind = "
 
   for (const offset of list) {
     const date = dateTashkent(offset);
-    const title = gamesTitle(offset, date, kind);
-    const { parts, images } = await prepareGamesImages(date, kind);
+    const title = gamesTitle(offset, date, kind, sport);
+    const { parts, images } = await prepareGamesImages(date, kind, sport);
     days.push({ date, title, games: parts.reduce((n, p) => n + p.games, 0), photos: 0 });
     const day = days[days.length - 1];
 
     for (let i = 0; i < parts.length; i++) {
       try {
         const png = await renderGamesPng({ title, date, part: parts[i], partNo: i + 1, partTotal: parts.length, channelLink: link, images, kind });
-        const url = dayUrl(offset, date);
+        const url = dayUrl(offset, date, sport);
         const caption = buildCaption(title, date, url, link, i + 1, parts.length);
         const buttons = [{ text: "Saytda ko'rish →", url }, ...(link ? [{ text: "Kanalga obuna", url: link }] : [])];
         const res = await sendPhotoUpload(chat_id, png, caption, {

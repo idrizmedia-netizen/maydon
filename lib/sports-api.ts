@@ -84,12 +84,13 @@ export type LeagueDef = {
   sub: string; // ligalar sahifasidagi kichik yozuv (davlat/hudud)
   footballDataCode?: string; // football-data.org musobaqa kodi (source: "football-data")
   theSportsDbMatch?: RegExp; // TheSportsDB'dagi strLeague nomiga moslashtirish uchun (source: "thesportsdb")
+  theSportsDbId?: string; // TheSportsDB liga raqami (bilsak): logotipni shu orqali to'g'ridan-to'g'ri topamiz
   espnSlug?: string; // ESPN'dagi liga kodi (lib/espn.ts): kalitsiz, TheSportsDB ishlamaganda asosiy manba
   aliases: string[]; // maqola tegi/sarlavhasida shu so'zlar uchrasa, maqola shu ligaga tegishli hisoblanadi
 };
 
 export const FOOTBALL_LEAGUES: LeagueDef[] = [
-  { key: "uzbekistan", label: "O'zbekiston Superligasi", source: "thesportsdb", short: "UZ", color: "#0F8FB8", sub: "O'zbekiston", theSportsDbMatch: /uzbekistan/i, espnSlug: "uzb.1", aliases: ["superliga","o'zbekiston superligasi","uzbekistan super league","o'zbekiston chempionati"] },
+  { key: "uzbekistan", label: "O'zbekiston Superligasi", source: "thesportsdb", short: "UZ", color: "#0F8FB8", sub: "O'zbekiston", theSportsDbMatch: /uzbekistan/i, theSportsDbId: "4794", espnSlug: "uzb.1", aliases: ["superliga","o'zbekiston superligasi","uzbekistan super league","o'zbekiston chempionati"] },
   { key: "premier-league", label: "Angliya - Premier Liga", source: "football-data", short: "PL", color: "#4B1D7A", sub: "Angliya", footballDataCode: "PL", aliases: ["premier liga","premier league","angliya premier ligasi","apl"] },
   { key: "la-liga", label: "Ispaniya - La Liga", source: "football-data", short: "LL", color: "#D9501E", sub: "Ispaniya", footballDataCode: "PD", aliases: ["la liga","laliga","ispaniya la ligasi","primera"] },
   { key: "serie-a", label: "Italiya - Seriya A", source: "football-data", short: "SA", color: "#0A6FB8", sub: "Italiya", footballDataCode: "SA", aliases: ["seriya a","serie a","italiya seriya a"] },
@@ -103,13 +104,13 @@ export const FOOTBALL_LEAGUES: LeagueDef[] = [
 // ligalari + liga tushunchasi bo'lmagan sport turlari (MMA/Tennis/Boks).
 // `filter` - /oyinlar?liga=... filtrida ishlatiladigan qiymat (futbolda `league`
 // maydoniga, boshqalarida `category`ga mos keladi).
-export type GameCenterItem = { label: string; filter: string; short: string; color: string; sub: string; key?: string };
+export type GameCenterItem = { label: string; filter: string; short: string; color: string; sub: string; key?: string; logo?: string };
 
 export const GAME_CENTER_ITEMS: GameCenterItem[] = [
   ...FOOTBALL_LEAGUES.map((l) => ({ label: l.label, filter: l.label, short: l.short, color: l.color, sub: l.sub, key: l.key as string })),
-  { label: "MMA", filter: "mma", short: "🥋", color: "#6D3FC9", sub: "Jang kechalari" },
-  { label: "Tennis", filter: "tennis", short: "🎾", color: "#A16207", sub: "ATP va WTA" },
-  { label: "Boks", filter: "boks", short: "🥊", color: "#C93B3B", sub: "Professional boks" },
+  { label: "MMA", filter: "mma", short: "🥋", color: "#6D3FC9", sub: "Jang kechalari", logo: "/icons/sport-mma.svg" },
+  { label: "Tennis", filter: "tennis", short: "🎾", color: "#A16207", sub: "ATP va WTA", logo: "/icons/sport-tennis.svg" },
+  { label: "Boks", filter: "boks", short: "🥊", color: "#C93B3B", sub: "Professional boks", logo: "/icons/sport-boks.svg" },
 ];
 
 /* ---------- MMA: API-Sports ---------- */

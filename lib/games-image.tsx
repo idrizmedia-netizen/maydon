@@ -40,15 +40,32 @@ export type ImagesMap = Record<string, string>; // asl manzil -> data-URL
 export type ImageKind = "oyinlar" | "natijalar";
 
 // "Bugungi o'yinlar", "Ertangi o'yinlar", keyin "16 dekabr o'yinlari"; natijalar uchun "Kechagi natijalar" va h.k.
-export function gamesTitle(offset: number, date: string, kind: ImageKind = "oyinlar"): string {
+// Sport turi: "all" - hammasi aralash, aks holda kategoriya slug'i ("futbol", "tennis", "mma", "boks", ...).
+const SPORT_NOUNS: Record<string, { games: string; results: string }> = {
+  tennis: { games: "tennis o'yinlari", results: "tennis natijalari" },
+  mma: { games: "MMA janglari", results: "MMA natijalari" },
+  boks: { games: "boks janglari", results: "boks natijalari" },
+  kurash: { games: "kurash musobaqalari", results: "kurash natijalari" },
+};
+const sportNoun = (sport: string, kind: ImageKind): string | null => {
+  if (sport === "all" || sport === "futbol") return null; // futbol va aralash rasmda eski sarlavhalar ("Bugungi o'yinlar")
+  const n = SPORT_NOUNS[sport];
+  if (n) return kind === "natijalar" ? n.results : n.games;
+  const name = (catOf(sport)?.name ?? sport).toLowerCase();
+  return kind === "natijalar" ? `${name} natijalari` : `${name} o'yinlari`;
+};
+
+export function gamesTitle(offset: number, date: string, kind: ImageKind = "oyinlar", sport = "all"): string {
+  const noun = sportNoun(sport, kind);
+  const short = formatDate(date).replace(/\s\d{4}$/, "");
   if (kind === "natijalar") {
-    if (offset === 0) return "Bugungi natijalar";
-    if (offset === -1) return "Kechagi natijalar";
-    return `${formatDate(date).replace(/\s\d{4}$/, "")} natijalari`;
+    const word = offset === 0 ? "Bugungi" : offset === -1 ? "Kechagi" : null;
+    if (noun) return word ? `${word} ${noun}` : `${short} ${noun}`;
+    return word ? `${word} natijalar` : `${short} natijalari`;
   }
-  if (offset === 0) return "Bugungi o'yinlar";
-  if (offset === 1) return "Ertangi o'yinlar";
-  return `${formatDate(date).replace(/\s\d{4}$/, "")} o'yinlari`;
+  const word = offset === 0 ? "Bugungi" : offset === 1 ? "Ertangi" : null;
+  if (noun) return word ? `${word} ${noun}` : `${short} ${noun}`;
+  return word ? `${word} o'yinlar` : `${short} o'yinlari`;
 }
 
 export function offsetOf(date: string): number {
@@ -72,7 +89,9 @@ function leagueMeta(title: string, category: string, leagueLogos: Record<string,
   const def = FOOTBALL_LEAGUES.find((l) => l.label === title);
   if (def) return { short: def.short, color: def.color, logo: leagueLogos[def.key] ?? null };
   const cat = catOf(category);
-  return { short: (cat?.name ?? title).slice(0, 2).toUpperCase(), color: cat?.color ?? GREEN, logo: null };
+  // Tennis, MMA va boks uchun saytdagi ikonka (public/icons/sport-*.svg): rasmda liga belgisi o'rnida chiqadi.
+  const icon = ["tennis", "mma", "boks"].includes(category) ? `${siteConfig.url}/icons/sport-${category}.svg` : null;
+  return { short: (cat?.name ?? title).slice(0, 2).toUpperCase(), color: cat?.color ?? GREEN, logo: icon };
 }
 
 // O'yinlarni vaqt bo'yicha tartiblab, liga/turnir bo'yicha guruhlaydi va rasmlarga bo'ladi.
@@ -129,9 +148,11 @@ function sniff(buf: Buffer): string | null {
 }
 
 async function toDataUri(url: string): Promise<string | null> {
-  if (!/^https?:\/\//i.test(url)) return null;
+  // "/api/img/<id>" kabi nisbiy manzillar (admin yuklagan logotip) saytning o'z manzili bilan to'ldiriladi.
+  const abs = url.startsWith("/") ? `${siteConfig.url}${url}` : url;
+  if (!/^https?:\/\//i.test(abs)) return null;
   try {
-    const res = await fetch(url, {
+    const res = await fetch(abs, {
       signal: AbortSignal.timeout(5000),
       headers: { "User-Agent": "Mozilla/5.0 (compatible; MaydonBot/1.0)" },
     });
@@ -156,8 +177,8 @@ export async function prefetchImages(urls: string[]): Promise<ImagesMap> {
 export type PreparedGames = { parts: ImagePart[]; images: ImagesMap };
 
 // Kun o'yinlarini bazadan olib, logotiplarni topadi va yuklab, rasmga tayyorlaydi.
-export async function prepareGamesImages(date: string, kind: ImageKind = "oyinlar"): Promise<PreparedGames> {
-  const all = await getGames(date);
+export async function prepareGamesImages(date: string, kind: ImageKind = "oyinlar", sport = "all"): Promise<PreparedGames> {
+  const all = (await getGames(date)).filter((g) => sport === "all" || g.category === sport);
   // Natijalar rasmida faqat tugagan o'yinlar (hisobi bor) bo'ladi.
   const games = await withTeamLogos(kind === "natijalar" ? all.filter((g) => g.status === "tugadi" && g.score1 !== null && g.score2 !== null) : all);
   const leagueLogos = await getLeagueLogos().catch(() => ({} as Record<string, string>));
@@ -435,7 +456,7 @@ async function draw(input: RenderInput, withImages: boolean): Promise<ImageRespo
             {formatDate(date)}
           </div>
         </div>
-        <div style={{ display: "flex", flexShrink: 0, marginTop: 34, height: 90, fontFamily: "Oswald", fontWeight: 700, fontSize: 86, lineHeight: 1, letterSpacing: 1.5, color: "#ffffff", textTransform: "uppercase" }}>
+        <div style={{ display: "flex", flexShrink: 0, marginTop: 34, height: 90, fontFamily: "Oswald", fontWeight: 700, fontSize: title.length <= 20 ? 86 : title.length <= 26 ? 72 : 60, lineHeight: 1, letterSpacing: 1.5, color: "#ffffff", textTransform: "uppercase" }}>
           {latinSafe(title)}
         </div>
         <div style={{ display: "flex", alignItems: "center", flexShrink: 0, marginTop: 14, height: 36 }}>

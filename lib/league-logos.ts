@@ -27,7 +27,7 @@ async function tsdbJson<T>(path: string): Promise<T | null> {
 const https = (u?: string | null) => (u && /^https:\/\/\S+$/.test(u) && u.length <= 500 ? u : null);
 
 async function tsdbLeagueBadge(def: LeagueDef): Promise<string | null> {
-  let id: string | undefined = (await getTsdbLeagueMeta(def.key))?.id;
+  let id: string | undefined = def.theSportsDbId ?? (await getTsdbLeagueMeta(def.key))?.id;
   if (!id && def.theSportsDbMatch) {
     const all = await tsdbJson<{ leagues?: { idLeague: string; strLeague: string; strSport?: string }[] | null }>("/all_leagues.php");
     const found = (all?.leagues ?? []).filter((l) => l.strSport === "Soccer" && def.theSportsDbMatch!.test(l.strLeague));
