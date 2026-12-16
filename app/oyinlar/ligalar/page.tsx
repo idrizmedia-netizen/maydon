@@ -27,7 +27,7 @@ export default async function LeaguesPage() {
     const games = todayGames.filter((g) => g.league === item.filter || g.category === item.filter);
     return {
       ...item,
-      logo: def ? logos[def.key] ?? null : null,
+      logo: def ? logos[def.key] ?? null : item.logo ?? null,
       href: def ? `/oyinlar/ligalar/${def.key}` : `/oyinlar?liga=${encodeURIComponent(item.filter)}`,
       hint: def ? "Jadval · natijalar · o'yinlar" : "Bugungi o'yinlar",
       games,
