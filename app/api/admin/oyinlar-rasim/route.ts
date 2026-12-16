@@ -1,6 +1,7 @@
 // Admin uchun: Telegram'ga yuboriladigan rasmlarni oldindan ko'rish (bazadagi ma'lumotlar bo'yicha).
 //   /api/admin/oyinlar-rasm?kun=0                       - o'yinlar (0 = bugun, 1 = ertaga, 2 = 3-kun, 3 = 4-kun), ko'p rasm bo'lsa &qism=2
 //   /api/admin/oyinlar-rasm?tur=natijalar&kun=-1        - natijalar (-1 = kecha, 0 = bugun)
+//   ...&sport=tennis                                    - faqat bitta sport turi (futbol, tennis, mma, boks)
 //   /api/admin/oyinlar-rasm?tur=jadval&liga=la-liga     - liga jadvali (to'purarlar va assistentlar bilan)
 
 import { cookies } from "next/headers";
@@ -34,13 +35,14 @@ export async function GET(req: Request) {
   const kun = Number(sp.get("kun") ?? "0");
   const offset = (kind === "natijalar" ? [-1, 0] : [0, 1, 2, 3]).includes(kun) ? kun : 0;
   const date = dateTashkent(offset);
+  const sport = sp.get("sport") ?? "all"; // futbol | tennis | mma | boks | all
 
-  const { parts, images } = await prepareGamesImages(date, kind);
+  const { parts, images } = await prepareGamesImages(date, kind, sport);
   const total = Math.max(parts.length, 1);
   const no = Math.min(Math.max(Number(sp.get("qism") ?? "1") || 1, 1), total);
 
   const png = await renderGamesPng({
-    title: gamesTitle(offset, date, kind),
+    title: gamesTitle(offset, date, kind, sport),
     date,
     part: parts[no - 1] ?? null,
     partNo: no,
