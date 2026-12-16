@@ -260,7 +260,7 @@ export default async function PublicGameCenterPage({ searchParams }: Props) {
                       active ? "bg-ink text-bg" : "hover:bg-bg"
                     }`}
                   >
-                    <LeagueBadge short={item.short} color={item.color} logo={item.key ? leagueLogos[item.key] : null} size="md" />
+                    <LeagueBadge short={item.short} color={item.color} logo={item.key ? leagueLogos[item.key] : item.logo ?? null} size="md" />
                     <span className="min-w-0 flex-1">
                       <span className={`block truncate text-sm font-bold ${active ? "text-bg" : "text-ink"}`}>{item.label}</span>
                       <span className={`block truncate text-xs ${active ? "text-bg/70" : "text-muted"}`}>{item.sub}</span>
