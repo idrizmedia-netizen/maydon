@@ -200,10 +200,15 @@ O'zbekiston Superligasi va Yevropa Ligasi uchun (football-data.org bermaydi) jad
 
 Admin -> O'yinlar markazi -> **«Telegram kanalga rasm yuborish»**. Uch xil rasm:
 
-1. **O'yinlar jadvali**: Bugun, Ertaga, 3-kun, 4-kun yoki hammasi.
-2. **Natijalar**: Kechagi yoki bugungi tugagan o'yinlar.
+1. **Futbol o'yinlari jadvali**: Bugun, Ertaga, 3-kun, 4-kun yoki hammasi.
+2. **Futbol natijalari**: Kechagi yoki bugungi tugagan o'yinlar.
 3. **Liga jadvali**: Premier Liga, La Liga, Seriya A, Bundesliga, Ligue 1, Superliga, Yevropa Ligasi. Jadval, oxirgi tur natijalari,
    eng yaxshi to'purarlar va assistentlar (to'purar/assist faqat football-data ligalari uchun).
+
+4. **Boshqa sport turlari** (tennis, MMA, boks, kurash): har biri ALOHIDA rasm (bugungi o'yinlar, ertangi o'yinlar, kechagi/bugungi natijalar).
+
+Kunlik cron (`/api/cron/telegram-oyinlar`, Toshkent 08:00) har kuni futbol, tennis, MMA va boksning bugungi o'yinlarini va kechagi natijalarini
+alohida rasm qilib yuboradi (o'yini yo'q tur o'tkazib yuboriladi). Sozlash: `TELEGRAM_AUTO` ("oyinlar,natijalar" | "oyinlar" | "off") va `TELEGRAM_AUTO_SPORTS`.
 
 Rasmda sayt logotipi, jamoa va liga logolari, pastda sayt va kanal manzili bor; izohda sarlavha («Bugungi o'yinlar»), sayt va kanal linklari.
 Yuborishdan oldin ma'lumotlar manbalardan yangilanadi. O'yini yo'q kun yuborilmaydi; 10 tadan ko'p o'yin bo'lsa bir necha rasmga bo'linadi.
@@ -215,7 +220,7 @@ Kerak: `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHANNEL_ID` (yopiq kanal bo'lsa `TELEGRAM
 
 Liga logotiplari: football-data ligalari uchun tayyor; Superliga va Yevropa Ligasi uchun avval ESPN, keyin TheSportsDB'dan topilib saqlanadi
 (logotipi yo'q bo'lsa, har 3 soatda avtomatik qidiriladi). Admin -> O'yinlar markazi -> **«Logotiplarni avtomatik yuklash»** darrov qidiradi
-(kecha/bugun/ertangi o'yinlardagi logotipsiz jamoalar ham). Qo'lda havola kiritilsa, u har doim ustun turadi. Kod: `lib/league-logos.ts`.
+(kecha/bugun/ertangi o'yinlardagi logotipsiz jamoalar ham). Qo'lda havola kiritilsa yoki kompyuterdan rasm (PNG/JPG/WebP, 600 KB gacha) yuklansa, u har doim ustun turadi. MMA, tennis va boks uchun `public/icons/sport-*.svg` ikonkalari ishlatiladi. Kod: `lib/league-logos.ts`.
 
 ### Manbalar zanjiri va diagnostika
 
