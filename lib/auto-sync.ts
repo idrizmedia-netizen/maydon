@@ -18,7 +18,7 @@
 import { after } from "next/server";
 import { kvDel, kvIncrEx, kvMget, kvMode, kvSet } from "./kv";
 import { dateTashkent, todayTashkent } from "./format";
-import { getGames } from "./games";
+import { getGames, purgeNonFootballGames } from "./games";
 import { upsertGames } from "./game-sync";
 import { fetchLeagueScorers, fetchLeagueStandings, fetchRecentMatchesAllLeagues } from "./football-data";
 import { fetchTheSportsDbTable } from "./thesportsdb";
@@ -204,6 +204,12 @@ export async function syncMatchArticles(): Promise<boolean> {
   return r.created.length > 0;
 }
 
+// Eski sport turlari (tennis, MMA, boks) o'yinlarini bazadan tozalash: kuniga bir marta.
+export async function syncPurgeOldSports(): Promise<boolean> {
+  if (!(await lock("purgesports", 24 * 3600))) return false;
+  return (await purgeNonFootballGames()) > 0;
+}
+
 let lastRun = 0;
 
 // Logotipi yo'q ligalar (Superliga, Yevropa Ligasi) uchun logotipni topib saqlaydi. Hammasi topilgan bo'lsa, hech narsa qilmaydi.
@@ -224,7 +230,7 @@ export async function runAutoSync(): Promise<void> {
   await Promise.allSettled([syncFootballData(), syncOpenSports()]);
   await Promise.allSettled([syncStandings(), syncScorers(), syncTsdbTables(), syncLogos()]);
   // O'yinlar yangilangandan keyin: tugaganlar uchun maqola
-  await Promise.allSettled([syncMatchArticles()]);
+  await Promise.allSettled([syncMatchArticles(), syncPurgeOldSports()]);
 }
 
 // Sahifa ichidan chaqiriladi: javob yuborilgandan keyin yangilashni ishga tushiradi.

@@ -3,7 +3,7 @@
 // butun ro'yxat bitta JSON) birinchi o'qishda avtomatik ko'chiriladi.
 
 import { kvDel, kvGet, kvHdel, kvHget, kvHgetall, kvHset, kvHsetMany } from "./kv";
-import { todayTashkent } from "./format";
+import { dateTashkent, todayTashkent } from "./format";
 
 export type GameStatus = "rejalashtirilgan" | "jonli" | "tugadi";
 
@@ -73,7 +73,28 @@ export async function getGames(date: string = todayTashkent()): Promise<Game[]> 
   if (Object.keys(h).length === 0 && (await migrateGamesFor(date).catch(() => false))) {
     h = await kvHgetall(gamesKey(date)).catch(() => ({} as Record<string, string>));
   }
-  return parseAll(h).sort(sortGames);
+  // Sayt faqat futbolga ixtisoslashgan: bazada qolib ketgan eski tennis/MMA/boks o'yinlari hech qayerda ko'rsatilmaydi.
+  return parseAll(h).filter((g) => g.category === "futbol").sort(sortGames);
+}
+
+// Bazada qolgan eski (futbol bo'lmagan) o'yinlarni o'chiradi: -14 dan +14 kungacha. Avto-yangilash kuniga bir marta chaqiradi.
+export async function purgeNonFootballGames(): Promise<number> {
+  let removed = 0;
+  for (let o = -14; o <= 14; o++) {
+    const key = gamesKey(dateTashkent(o));
+    const h = await kvHgetall(key).catch(() => ({} as Record<string, string>));
+    for (const [id, raw] of Object.entries(h)) {
+      try {
+        if ((JSON.parse(raw) as Game).category !== "futbol") {
+          await kvHdel(key, id);
+          removed++;
+        }
+      } catch {
+        /* buzilgan yozuv */
+      }
+    }
+  }
+  return removed;
 }
 
 export async function addGame(input: Omit<Game, "id">, date: string = todayTashkent()): Promise<Game> {
