@@ -43,7 +43,7 @@ export async function generateMetadata({ params }: Pick<Props, "params">): Promi
     alternates: { canonical: `/oyinlar/ligalar/${def.key}` },
     openGraph: {
       type: "website",
-      title: `${def.label}: jadval va natijalar - Maydon`,
+      title: `${def.label}: jadval va natijalar - Maydon News`,
       description: `${def.label} turnir jadvali, bombardirlar, o'tgan o'yinlar natijalari va yangiliklar.`,
       url: `/oyinlar/ligalar/${def.key}`,
     },
