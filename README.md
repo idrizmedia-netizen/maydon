@@ -222,13 +222,32 @@ top-5 liga, Yevropa kuboklari (CL, EL, Konferensiya), Superliga, AFC kuboklari, 
 olimpiada futboli, U-20 jahon chempionati, Chempionship, Eredivisie, Primeira Liga, Turkiya, Saudiya, MLS, Braziliya.
 Yangi musobaqa qo'shish: `FOOTBALL_LEAGUES` ga bitta qator (ESPN kodi `espnSlug` yoki football-data kodi `footballDataCode`) va `LeagueKey` ga nomi.
 
-### Avto-maqolalar
+### Avtomatik xabarlar va maqolalar
 
-Futbol o'yini tugagach sayt o'zi maqola yozadi (`lib/auto-article.ts`): sarlavha, hisob, kim va qaysi daqiqada gol urgani (ESPN ma'lumoti,
-matnga faqat aniq ma'lumot yoziladi), muqova sifatida o'yin kartochkasi (`lib/match-image.tsx`: logolar, hisob, gol urganlar). Maqola saytga
-chiqadi va Telegram kanalga yuboriladi. Bir o'yin uchun bir maqola; kuniga 12 tagacha (`AUTO_ARTICLES_MAX_DAY`), muhim musobaqalar birinchi.
-Admin -> O'yinlar markazi -> «Avto-maqolalar»: yoqish/o'chirish va «Hozir tekshirib, maqola yaratish». Ishga tushadi: tashrifchi sahifa
-ochganda (15 daqiqada bir marta) va kunlik cron'larda. O'chirish: `AUTO_ARTICLES=off`; Telegram'siz: `AUTO_ARTICLES_TELEGRAM=off`.
+O'yin tugagach (`lib/auto-article.ts`):
+- **Saytga maqola**: sarlavha, hisob, kim va qaysi daqiqada gol urgani (ESPN ma'lumoti; matnga faqat aniq ma'lumot yoziladi), muqova sifatida
+  o'yin kartochkasi (`lib/match-image.tsx`: jamoa ranglari, logolar, katta hisob, gol urganlar). Maqola Telegram'ga yuborilmaydi.
+- **Telegram natija xabari** (INLINE uslubida): o'yin kartochkasi rasmi + sarlavha («Liverpul» gollarga boy bahsda g'alabaga erishdi) +
+  musobaqa va bosqich + hisob + gol urganlar + tugma (shu o'yin maqolasiga). Penaltilar seriyasi ham ko'rsatiladi.
+
+O'yin boshlanishidan oldin (`lib/auto-lineups.ts`): klublar tarkibni e'lon qilishi bilan (odatda ~1 soat oldin) **asosiy tarkiblar rasmi**
+Telegram'ga yuboriladi (ikkala jamoaning 11 tadan futbolchisi, raqami, o'rni, sxema).
+
+Admin -> O'yinlar markazi -> «Avtomatik xabarlar»: uchala funksiya alohida yoqiladi/o'chiriladi. Cheklovlar (kanal to'lib ketmasligi uchun):
+kuniga maqola 12 (`AUTO_ARTICLES_MAX_DAY`), natija xabari 25 (`AUTO_RESULTS_MAX_DAY`), tarkib 12 (`AUTO_LINEUPS_MAX_DAY`); muhim musobaqalar birinchi;
+Telegram natijasi faqat so'nggi 6 soatda tugagan o'yinlar uchun. Vercel'da majburan o'chirish: `AUTO_ARTICLES=off`, `AUTO_RESULTS_TELEGRAM=off`, `AUTO_LINEUPS_TELEGRAM=off`.
+
+### Sayt o'zi yangilanib turishi (tashqi chaqiruv)
+
+Vercel Hobby'da cron kuniga bir marta ishlaydi. Natijalar, jadvallar, tarkiblar va xabarlar o'yin tugashi bilan chiqishi uchun tashqi bepul
+"pinger" har 5 daqiqada `/api/cron/tezkor` ni chaqirsin:
+
+1. cron-job.org da ro'yxatdan o'ting -> **Create cronjob**.
+2. URL: `https://<sayt-manzili>/api/cron/tezkor?key=<CRON_SECRET>` (yoki sarlavha: `Authorization: Bearer <CRON_SECRET>`).
+3. Jadval: har 5 daqiqada. Saqlang.
+
+Har bir manba o'z chastotasida yangilanadi (`lib/auto-sync.ts`), shuning uchun ko'p chaqirish ortiqcha so'rov ketkazmaydi. Chaqiruv bo'lmasa ham sayt
+tashrifchilar kirganda yangilanadi.
 
 ### Logotiplar
 
