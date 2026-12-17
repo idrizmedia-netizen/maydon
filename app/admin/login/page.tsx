@@ -27,7 +27,7 @@ export default async function LoginPage({
       <div className="mb-6 flex items-center gap-3">
         <LogoMark size={40} />
         <div>
-          <h1 className="text-2xl font-extrabold tracking-tight">Maydon admin</h1>
+          <h1 className="text-2xl font-extrabold tracking-tight">Maydon News admin</h1>
           <p className="text-sm text-muted">Maqola va yangiliklarni boshqarish</p>
         </div>
       </div>
