@@ -23,7 +23,7 @@ export default async function Header() {
       <div className="mx-auto flex max-w-6xl items-center justify-between px-4 py-3 sm:px-6">
         <Link href="/" className="flex items-center gap-2.5" aria-label={`${siteConfig.name}: bosh sahifa`}>
           <LogoMark size={32} />
-          <span className="font-display text-2xl font-bold uppercase tracking-wider">{siteConfig.name}</span>
+          <span data-no-translit className="w-min font-display text-base font-bold uppercase leading-none tracking-wider sm:w-auto sm:text-2xl">{siteConfig.name}</span>
         </Link>
 
         <div className="flex items-center gap-1">

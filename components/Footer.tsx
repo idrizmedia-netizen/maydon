@@ -47,7 +47,7 @@ export default function Footer() {
     <footer className="mt-12 border-t-4 border-hl bg-surface">
       <div className="mx-auto grid max-w-6xl gap-8 px-4 py-10 sm:grid-cols-3 sm:px-6">
         <div>
-          <p className="font-display text-3xl font-bold uppercase tracking-wider">{siteConfig.name}</p>
+          <p data-no-translit className="font-display text-3xl font-bold uppercase tracking-wider">{siteConfig.name}</p>
           <p className="mt-2 max-w-sm text-sm leading-relaxed text-muted">{siteConfig.description}</p>
           {socialLinks.length > 0 && (
             <div className="mt-4 flex gap-2">
