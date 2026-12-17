@@ -1,14 +1,13 @@
 // O'yinlarni olish uchun manbalarni tartib bilan sinaydi: birinchisi xato bersa yoki bo'sh bo'lsa, keyingisiga o'tadi.
-//   O'zbekiston Superligasi, Yevropa Ligasi : ESPN -> TheSportsDB
-//   Tennis                                  : ESPN -> TheSportsDB
-//   MMA                                     : ESPN (UFC) -> API-Sports
-//   Boks                                    : TheSportsDB
-//   Chempionlar Ligasi va 5 yirik liga      : football-data.org
+//   football-data ligalari (5 yirik liga, Chempionlar Ligasi, Jahon va Yevropa chempionati...) : football-data.org
+//   Boshqa musobaqalar (Superliga, Yevropa va Osiyo kuboklari, yoshlar, olimpiada...)           : ESPN -> TheSportsDB
+// ESPN'ning "site.api" manzili Vercel'da bloklanadi; lib/espn.ts avval "site.web.api" manzilini sinaydi.
 
 import { fetchFootballDataLeagueGames } from "./football-data";
-import { fetchEspnMmaGames, fetchEspnSoccerGames, fetchEspnTennisGames } from "./espn";
-import { fetchMmaGamesForDate, type LeagueDef, type SyncFailReason, type SyncResult } from "./sports-api";
-import { fetchTheSportsDbLeagueGames, fetchTheSportsDbSportGames } from "./thesportsdb";
+import { fetchEspnSoccerGames } from "./espn";
+import { upsertGames } from "./game-sync";
+import { FOOTBALL_LEAGUES, type LeagueDef, type SyncFailReason, type SyncResult } from "./sports-api";
+import { fetchTheSportsDbLeagueGames } from "./thesportsdb";
 
 type Source = { name: string; run: () => Promise<SyncResult> };
 
@@ -38,16 +37,23 @@ export async function fetchLeagueGamesAny(def: LeagueDef, date: string): Promise
   return firstWithGames(sources);
 }
 
-export const fetchTennisGamesAny = (date: string) =>
-  firstWithGames([
-    { name: "ESPN", run: () => fetchEspnTennisGames(date) },
-    { name: "TheSportsDB", run: () => fetchTheSportsDbSportGames("Tennis", date) },
-  ]);
-
-export const fetchMmaGamesAny = (date: string) =>
-  firstWithGames([
-    { name: "ESPN", run: () => fetchEspnMmaGames(date) },
-    { name: "API-Sports", run: () => fetchMmaGamesForDate(date) },
-  ]);
-
-export const fetchBoxingGamesAny = (date: string) => fetchTheSportsDbSportGames("Boxing", date);
+// football-data bermaydigan musobaqalar (ESPN/TheSportsDB): bir kun uchun hammasini parallel olib, bazaga yozadi.
+// Birinchi navbatda parallel so'rov (tez), keyin ketma-ket yozish (bir xil kun yozuvlari to'qnashmasligi uchun).
+// rate_limited = true bo'lsa, qolgan urinishlarni to'xtatish kerak.
+export async function syncOpenLeaguesForDate(date: string): Promise<{ saved: number; rateLimited: boolean }> {
+  const defs = FOOTBALL_LEAGUES.filter((l) => l.source !== "football-data");
+  const results: { def: LeagueDef; r: SyncResult }[] = [];
+  for (let i = 0; i < defs.length; i += 6) {
+    const batch = defs.slice(i, i + 6);
+    results.push(...(await Promise.all(batch.map(async (def) => ({ def, r: await fetchLeagueGamesAny(def, date).catch(() => ({ ok: false, reason: "network_error" } as SyncResult)) })))));
+  }
+  let saved = 0;
+  let rateLimited = false;
+  for (const { r } of results) {
+    if (r.ok) {
+      if (r.games.length) await upsertGames("futbol", r.games, date);
+      saved += r.games.length;
+    } else if (r.reason === "rate_limited") rateLimited = true;
+  }
+  return { saved, rateLimited };
+}

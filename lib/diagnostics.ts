@@ -42,12 +42,10 @@ async function probe(name: string, url: string, count: CountFn, headers: Record<
 
 export async function runDiagnostics(date: string): Promise<Probe[]> {
   const d = date.replace(/-/g, "");
-  const r = `${shiftDate(date, -1).replace(/-/g, "")}-${d}`;
   const espnWeb = ESPN_HOSTS.find((h) => h.includes("site.web.api")) ?? ESPN_HOSTS[0];
   const espnOld = "https://site.api.espn.com/apis/site/v2/sports";
   const tsdb = (key: string) => `https://www.thesportsdb.com/api/v1/json/${key}/eventsday.php?d=${date}&s=Soccer`;
   const fdToken = process.env.FOOTBALL_DATA_TOKEN;
-  const apiKey = process.env.API_SPORTS_KEY;
   const customTsdb = process.env.THESPORTSDB_KEY;
 
   const jobs: Promise<Probe>[] = [
@@ -56,13 +54,13 @@ export async function runDiagnostics(date: string): Promise<Probe[]> {
     probe("ESPN (web): Yevropa Ligasi", `${espnWeb}/soccer/uefa.europa/scoreboard?dates=${d}`, eventsCount),
     probe("ESPN (web): Chempionlar Ligasi (taqqoslash uchun)", `${espnWeb}/soccer/uefa.champions/scoreboard?dates=${d}`, eventsCount),
     probe("ESPN (web): O'zbekiston Superligasi (uzb.1)", `${espnWeb}/soccer/uzb.1/scoreboard?dates=${d}`, eventsCount),
-    probe("ESPN (web): tennis ATP", `${espnWeb}/tennis/atp/scoreboard?dates=${r}`, eventsCount),
-    probe("ESPN (web): tennis WTA", `${espnWeb}/tennis/wta/scoreboard?dates=${r}`, eventsCount),
-    probe("ESPN (web): MMA (UFC)", `${espnWeb}/mma/ufc/scoreboard?dates=${r}`, eventsCount),
+    probe("ESPN (web): FIFA Jahon chempionati (fifa.world)", `${espnWeb}/soccer/fifa.world/scoreboard?dates=${d}`, eventsCount),
+    probe("ESPN (web): Olimpiada futbol turniri (fifa.olympics)", `${espnWeb}/soccer/fifa.olympics/scoreboard?dates=${d}`, eventsCount),
+    probe("ESPN (web): AFC Chempionlar Ligasi (afc.champions)", `${espnWeb}/soccer/afc.champions/scoreboard?dates=${d}`, eventsCount),
+    probe("ESPN (web): Premier Liga jadvali (standings)", `${espnWeb.replace("/apis/site/v2/sports", "/apis/v2/sports")}/soccer/eng.1/standings`, (j) => len((j as { children?: unknown } | null)?.children)),
     probe("ESPN (eski site.api, taqqoslash uchun): Yevropa Ligasi", `${espnOld}/soccer/uefa.europa/scoreboard?dates=${d}`, eventsCount),
     probe("TheSportsDB: eski kalit 3 (o'chirilgan, taqqoslash uchun)", tsdb("3"), eventsCount),
     probe("TheSportsDB: kalit 123 (futbol)", tsdb("123"), eventsCount),
-    probe("TheSportsDB: boks", `https://www.thesportsdb.com/api/v1/json/${customTsdb || "123"}/eventsday.php?d=${date}&s=Boxing`, eventsCount),
   ];
   if (customTsdb) jobs.push(probe("TheSportsDB: sizning kalitingiz", tsdb(customTsdb), eventsCount, UA, tsdb("***")));
   if (fdToken) {
@@ -72,16 +70,6 @@ export async function runDiagnostics(date: string): Promise<Probe[]> {
         `https://api.football-data.org/v4/competitions/PL/matches?dateFrom=${shiftDate(date, -1)}&dateTo=${date}`,
         (j) => len((j as { matches?: unknown } | null)?.matches),
         { "X-Auth-Token": fdToken }
-      )
-    );
-  }
-  if (apiKey) {
-    jobs.push(
-      probe(
-        "API-Sports: MMA",
-        `https://v1.mma.api-sports.io/fights?date=${date}`,
-        (j) => len((j as { response?: unknown } | null)?.response),
-        { "x-apisports-key": apiKey }
       )
     );
   }

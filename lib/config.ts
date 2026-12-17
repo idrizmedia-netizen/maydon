@@ -25,46 +25,52 @@ export type Category = {
   name: string;
   description: string;
   color: string; // Belgi va chiziqlar rangi
+  hidden?: boolean; // true - saytda ko'rsatilmaydi (menyu, bosh sahifa, forma), lekin eski maqolalar ishlashda qoladi
 };
 
+// Sayt faqat futbolga ixtisoslashgan. Bo'limlar futbol yo'nalishlari bo'yicha; avto-maqolalar musobaqaga qarab shularga tushadi.
+// Eski bo'limlar (boks, kurash, tennis, MMA, boshqa sport) yashirilgan: menyuda ko'rinmaydi, lekin ularda yozilgan
+// eski maqolalar va havolalar buzilmaydi.
 export const categories: Category[] = [
   {
     slug: "futbol",
     name: "Futbol",
-    description: "Superliga, terma jamoa, xalqaro turnirlar va taktika tahlillari.",
+    description: "Futbol yangiliklari, o'yin sharhlari, transferlar va taktika tahlillari.",
     color: "#1B8A4B",
   },
   {
-    slug: "boks",
-    name: "Boks",
-    description: "Professional va havaskor boks, tayyorgarlik va janglar.",
+    slug: "uzbekiston",
+    name: "O'zbekiston",
+    description: "Superliga, O'zbekiston terma jamoalari va Osiyo kuboklaridagi o'zbek klublari.",
+    color: "#0F8FB8",
+  },
+  {
+    slug: "chempionatlar",
+    name: "Chempionatlar",
+    description: "Premier Liga, La Liga, Seriya A, Bundesliga, Ligue 1 va Yevropa kuboklari.",
+    color: "#4B1D7A",
+  },
+  {
+    slug: "terma",
+    name: "Terma jamoalar",
+    description: "Jahon chempionati, Yevropa chempionati, Millatlar ligasi va saralash o'yinlari.",
     color: "#C93B3B",
   },
   {
-    slug: "kurash",
-    name: "Kurash",
-    description: "Milliy kurash, dzyudo va sambo yangiliklari.",
-    color: "#2456C7",
+    slug: "yoshlar",
+    name: "Yoshlar",
+    description: "Yoshlar jahon chempionati, olimpiada futbol turniri va yosh futbolchilar.",
+    color: "#E8771A",
   },
-  {
-    slug: "tennis",
-    name: "Tennis",
-    description: "Grand Slam, ATP va WTA turnirlari, o'yin tahlillari.",
-    color: "#A16207",
-  },
-  {
-    slug: "mma",
-    name: "MMA",
-    description: "Aralash jang san'ati: jang kechalari, toifalar va jangchilar.",
-    color: "#6D3FC9",
-  },
-  {
-    slug: "boshqa",
-    name: "Boshqa sport",
-    description: "Yengil atletika, suzish, shaxmat, sog'lom turmush va boshqalar.",
-    color: "#0E7C86",
-  },
+  { slug: "boks", name: "Boks", description: "Eski bo'lim.", color: "#C93B3B", hidden: true },
+  { slug: "kurash", name: "Kurash", description: "Eski bo'lim.", color: "#2456C7", hidden: true },
+  { slug: "tennis", name: "Tennis", description: "Eski bo'lim.", color: "#A16207", hidden: true },
+  { slug: "mma", name: "MMA", description: "Eski bo'lim.", color: "#6D3FC9", hidden: true },
+  { slug: "boshqa", name: "Boshqa sport", description: "Eski bo'lim.", color: "#0E7C86", hidden: true },
 ];
+
+// Saytda ko'rinadigan bo'limlar (menyu, bosh sahifa, sitemap, maqola formasi)
+export const visibleCategories: Category[] = categories.filter((c) => !c.hidden);
 
 export const kinds = [
   { value: "yangilik", label: "Yangilik" },

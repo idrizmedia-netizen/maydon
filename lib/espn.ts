@@ -6,7 +6,7 @@
 // DIQQAT: bu rasmiy, kafolatlangan API emas - ESPN uni istalgan vaqt o'zgartirishi mumkin. Shuning uchun har bir
 // qism xatoga chidamli yozilgan: javob kutilgandan boshqacha bo'lsa, o'yinlar bo'sh ro'yxat sifatida qaytadi, sayt buzilmaydi.
 
-import { saveLeagueEmblem } from "./league-store";
+import { saveLeagueEmblem, type StandingRow, type StandingTable } from "./league-store";
 import { shiftDate } from "./format";
 import { tashkentDate, tashkentTime, type FetchedGame, type LeagueDef, type SyncFailReason, type SyncResult } from "./sports-api";
 import type { GameStatus } from "./games";
@@ -34,38 +34,64 @@ let goodAttempt = 0; // oxirgi ishlagan variant (server nusxasi ichida eslab qol
 
 type Fail = { ok: false; reason: SyncFailReason; detail?: string };
 
+export type EspnDetail = {
+  type?: { id?: string; text?: string };
+  clock?: { value?: number; displayValue?: string };
+  team?: { id?: string };
+  scoringPlay?: boolean;
+  penaltyKick?: boolean;
+  ownGoal?: boolean;
+  shootout?: boolean;
+  redCard?: boolean;
+  athletesInvolved?: { displayName?: string; shortName?: string; fullName?: string }[];
+};
+export type EspnCompetitor = Competitor;
 type Competitor = {
+  id?: string;
   homeAway?: string;
   score?: string | number | null;
   winner?: boolean;
-  team?: { displayName?: string; shortDisplayName?: string; logo?: string };
+  team?: { id?: string; displayName?: string; shortDisplayName?: string; logo?: string };
   athlete?: { displayName?: string; fullName?: string; flag?: { href?: string } };
   linescores?: { value?: number; winner?: boolean }[];
 };
 type Status = { type?: { state?: string; name?: string } };
-type Competition = { date?: string; startDate?: string; competitors?: Competitor[]; status?: Status };
-type EspnEvent = {
+type Competition = {
+  date?: string;
+  startDate?: string;
+  competitors?: Competitor[];
+  status?: Status;
+  details?: EspnDetail[];
+  venue?: { fullName?: string; address?: { city?: string } };
+  attendance?: number;
+  notes?: { headline?: string }[];
+};
+export type EspnEvent = {
+  id?: string;
   name?: string;
   date?: string;
   status?: Status;
   competitions?: Competition[];
+  season?: { slug?: string };
   groupings?: { competitions?: Competition[] }[];
 };
-type Scoreboard = { leagues?: { logos?: { href?: string }[] }[]; events?: EspnEvent[] };
+type Scoreboard = { leagues?: { name?: string; logos?: { href?: string }[] }[]; events?: EspnEvent[] };
+export type EspnCompetition = Competition;
 
 // Javob matnidan HTML teglarini olib tashlab, qisqa ko'rinishga keltiradi (xato xabarlari uchun).
 export function snippet(text: string): string {
   return text.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim().slice(0, 140);
 }
 
-async function espnGet(path: string): Promise<{ ok: true; json: Scoreboard } | Fail> {
+async function espnGet<T = Scoreboard>(path: string, v2 = false): Promise<{ ok: true; json: T } | Fail> {
   // Ishlagan variantdan boshlaymiz, keyin qolganlarini sinaymiz.
   const order = [goodAttempt, ...ESPN_ATTEMPTS.map((_, i) => i).filter((i) => i !== goodAttempt)];
   let last: Fail = { ok: false, reason: "network_error" };
   for (const i of order) {
     const { base, headers } = ESPN_ATTEMPTS[i];
     try {
-      const res = await fetch(`${base}/${path}`, { headers, cache: "no-store", signal: AbortSignal.timeout(8000) });
+      const root = v2 ? base.replace("/apis/site/v2/sports", "/apis/v2/sports") : base; // jadval: /apis/v2/sports/... (site emas)
+      const res = await fetch(`${root}/${path}`, { headers, cache: "no-store", signal: AbortSignal.timeout(8000) });
       if (res.status === 429) {
         last = { ok: false, reason: "rate_limited" };
         continue;
@@ -76,7 +102,7 @@ async function espnGet(path: string): Promise<{ ok: true; json: Scoreboard } | F
         continue; // 403 va boshqa xatolarda keyingi variantni sinaymiz
       }
       try {
-        const json = JSON.parse(text) as Scoreboard;
+        const json = JSON.parse(text) as T;
         goodAttempt = i;
         return { ok: true, json };
       } catch {
@@ -177,83 +203,65 @@ export async function fetchEspnSoccerGames(def: LeagueDef, date: string): Promis
   return { ok: true, games };
 }
 
-/* ---------- Tennis ---------- */
+/* ---------- Avto-maqola uchun: kunlik hodisalar (gollar va daqiqalar bilan) ---------- */
 
-export async function fetchEspnTennisGames(date: string): Promise<SyncResult> {
-  const games: FetchedGame[] = [];
-  let anyOk = false;
-  let lastFail: Fail | null = null;
+export type EspnDay = { events: EspnEvent[]; leagueName: string | null; leagueLogo: string | null };
 
-  for (const tour of ["atp", "wta"]) {
-    const r = await espnDays(`tennis/${tour}`, date);
-    if (!r.ok) {
-      lastFail = r;
-      continue;
-    }
-    anyOk = true;
-    for (const ev of r.json.events ?? []) {
-      // Tennisda turnir -> bo'limlar (yakkalik/juftlik) -> o'yinlar tuzilishi bo'lishi mumkin
-      const comps = [...(ev.groupings ?? []).flatMap((g) => g.competitions ?? []), ...(ev.competitions ?? [])];
-      for (const comp of comps) {
-        const cs = comp.competitors ?? [];
-        const iso = comp.date ?? comp.startDate ?? ev.date;
-        const a = cs[0];
-        const b = cs[1];
-        const t1 = nameOf(a);
-        const t2 = nameOf(b);
-        if (!iso || !t1 || !t2 || tashkentDate(iso) !== date) continue;
-        const status = mapState(comp.status ?? ev.status);
-        if (status === "skip") continue;
-        const played = status !== "rejalashtirilgan";
-        // Hisob sifatida yutilgan setlar soni olinadi (masalan 2:1)
-        const sets = (c?: Competitor) => (c?.linescores?.length ? c.linescores.filter((l) => l.winner).length : null);
-        games.push({
-          team1: t1,
-          team2: t2,
-          time: tashkentTime(iso),
-          status,
-          score1: played ? sets(a) : null,
-          score2: played ? sets(b) : null,
-          league: ev.name ?? tour.toUpperCase(),
-          logo1: logoOf(a),
-          logo2: logoOf(b),
-        });
-      }
-    }
-  }
-  if (!anyOk) return lastFail ?? { ok: false, reason: "network_error" };
-  return { ok: true, games };
+// Berilgan kun (va oldingi kun, vaqt mintaqasi farqi uchun) hodisalarini qaytaradi. Tugagan o'yinlarda `details` (gollar) bo'ladi.
+export async function fetchEspnEvents(slug: string, date: string): Promise<{ ok: true; day: EspnDay } | Fail> {
+  const r = await espnDays(`soccer/${slug}`, date);
+  if (!r.ok) return r;
+  const lg = r.json.leagues?.[0];
+  const logo = lg?.logos?.[0]?.href;
+  return { ok: true, day: { events: r.json.events ?? [], leagueName: lg?.name ?? null, leagueLogo: logo && logo.startsWith("https://") ? logo : null } };
 }
 
-/* ---------- MMA (UFC) ---------- */
+/* ---------- Jadval (faqat ESPN'dan: football-data bermagan musobaqalar uchun) ---------- */
 
-export async function fetchEspnMmaGames(date: string): Promise<SyncResult> {
-  const r = await espnDays("mma/ufc", date);
+type StandingEntry = {
+  team?: { displayName?: string; shortDisplayName?: string; logos?: { href?: string }[] };
+  stats?: { name?: string; value?: number; displayValue?: string }[];
+};
+type StandingsJson = {
+  children?: { name?: string; standings?: { entries?: StandingEntry[] } }[];
+  standings?: { entries?: StandingEntry[] };
+};
+
+function rowsOf(entries: StandingEntry[]): StandingRow[] {
+  const rows = entries.map((e, i) => {
+    const st = (n: string) => {
+      const x = e.stats?.find((v) => v.name === n);
+      const v = x?.value ?? Number(x?.displayValue);
+      return Number.isFinite(v) ? Number(v) : 0;
+    };
+    const rank = st("rank");
+    return {
+      pos: rank > 0 ? rank : i + 1,
+      team: e.team?.shortDisplayName ?? e.team?.displayName ?? "?",
+      crest: e.team?.logos?.[0]?.href ?? null,
+      played: st("gamesPlayed"),
+      won: st("wins"),
+      draw: st("ties"),
+      lost: st("losses"),
+      gf: st("pointsFor"),
+      ga: st("pointsAgainst"),
+      gd: st("pointDifferential") || st("pointsFor") - st("pointsAgainst"),
+      points: st("points"),
+      form: null,
+    } satisfies StandingRow;
+  });
+  return rows.sort((a, b) => a.pos - b.pos);
+}
+
+export async function fetchEspnStandings(slug: string): Promise<{ ok: true; tables: StandingTable[] } | Fail> {
+  const r = await espnGet<StandingsJson>(`soccer/${slug}/standings`, true);
   if (!r.ok) return r;
-  const games: FetchedGame[] = [];
-  for (const ev of r.json.events ?? []) {
-    for (const comp of ev.competitions ?? []) {
-      const cs = comp.competitors ?? [];
-      const a = cs[0];
-      const b = cs[1];
-      const iso = comp.date ?? comp.startDate ?? ev.date;
-      const t1 = nameOf(a);
-      const t2 = nameOf(b);
-      if (!iso || !t1 || !t2 || tashkentDate(iso) !== date) continue;
-      const status = mapState(comp.status ?? ev.status);
-      if (status === "skip") continue;
-      games.push({
-        team1: t1,
-        team2: t2,
-        time: tashkentTime(iso),
-        status,
-        score1: null,
-        score2: null,
-        league: ev.name ?? "UFC",
-        logo1: logoOf(a),
-        logo2: logoOf(b),
-      });
-    }
+  const groups = r.json.children?.length ? r.json.children : [{ name: undefined, standings: r.json.standings }];
+  const tables: StandingTable[] = [];
+  for (const g of groups) {
+    const entries = g.standings?.entries ?? [];
+    if (entries.length === 0) continue;
+    tables.push({ title: g.name && groups.length > 1 ? g.name : null, rows: rowsOf(entries) });
   }
-  return { ok: true, games };
+  return tables.length > 0 ? { ok: true, tables } : { ok: false, reason: "not_found" };
 }

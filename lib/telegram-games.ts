@@ -10,7 +10,7 @@
 import { siteConfig } from "./config";
 import { dateTashkent, formatDate } from "./format";
 import { upsertGames } from "./game-sync";
-import { fetchBoxingGamesAny, fetchLeagueGamesAny, fetchMmaGamesAny, fetchTennisGamesAny } from "./game-sources";
+import { syncOpenLeaguesForDate } from "./game-sources";
 import { fetchRecentMatchesAllLeagues } from "./football-data";
 import { gamesTitle, prepareGamesImages, renderGamesPng, type ImageKind } from "./games-image";
 import { upsertMatches, type LeagueMatch } from "./league-store";
@@ -66,23 +66,15 @@ export async function syncGamesForDates(dates: string[]): Promise<void> {
     for (const [date, games] of perDate) await upsertGames("futbol", games, date);
   })().catch(() => {});
 
-  const openSports = dates.map((date) =>
-    (async () => {
-      for (const def of FOOTBALL_LEAGUES.filter((l) => l.source === "thesportsdb")) {
-        const r = await fetchLeagueGamesAny(def, date);
-        if (r.ok) await upsertGames("futbol", r.games, date);
-        else if (r.reason === "rate_limited") return;
-      }
-      const tennis = await fetchTennisGamesAny(date);
-      if (tennis.ok) await upsertGames("tennis", tennis.games, date);
-      const boxing = await fetchBoxingGamesAny(date);
-      if (boxing.ok) await upsertGames("boks", boxing.games, date);
-      const mma = await fetchMmaGamesAny(date);
-      if (mma.ok) await upsertGames("mma", mma.games, date);
-    })().catch(() => {})
-  );
+  // Boshqa musobaqalar (Superliga, kuboklar, terma, yoshlar...): ESPN -> TheSportsDB. Kunlar ketma-ket (limitni oshirmaslik uchun).
+  const openLeagues = (async () => {
+    for (const date of dates) {
+      const { rateLimited } = await syncOpenLeaguesForDate(date).catch(() => ({ rateLimited: false }));
+      if (rateLimited) break;
+    }
+  })();
 
-  await Promise.all([footballData, ...openSports]);
+  await Promise.all([footballData, openLeagues]);
 }
 
 /* ---------- 2) Telegram'ga yuborish ---------- */

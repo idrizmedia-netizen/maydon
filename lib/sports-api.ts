@@ -1,21 +1,12 @@
-// O'yinlarni avtomatik yuklash uchun umumiy turlar va yordamchi funksiyalar, shuningdek
-// API-SPORTS (api-sports.io) orqali MMA jangларini olib kelish.
+// Futbol musobaqalari ro'yxati va o'yinlarni avtomatik yuklash uchun umumiy turlar.
 //
-// MUHIM: bu funksiyalar faqat admin "Avtomatik yuklash" tugmasini bosganda chaqiriladi,
-// oddiy tashrifchi sahifani ochganda EMAS.
-//
-// Futbol endi UCHTA manbadan keladi (har birining kodi alohida faylda):
-//   - lib/football-data.ts  -> football-data.org: Premier Liga, La Liga, Seriya A,
-//     Bundesliga, Ligue 1, Chempionlar Ligasi (mangu bepul, lekin faqat shu bir
-//     nechta yirik turnir). Kerakli env: FOOTBALL_DATA_TOKEN.
-//   - lib/thesportsdb.ts    -> TheSportsDB: O'zbekiston Superligasi va UEFA Yevropa
-//     Ligasi (football-data.org bularni bermaydi). Kerakli env (ixtiyoriy): THESPORTSDB_KEY.
-//   - shu fayl              -> MMA: API-Sports (v1.mma.api-sports.io). Kerakli env:
-//     API_SPORTS_KEY (dashboard.api-football.com'dagi kalitingiz).
+// Manbalar (har birining kodi alohida faylda):
+//   - lib/football-data.ts  -> football-data.org: 5 yirik liga, Chempionlar Ligasi, Chempionship, Eredivisie, Primeira Liga,
+//     Brasileirao, Jahon va Yevropa chempionati (jadval, to'purarlar, assistentlar bilan). Env: FOOTBALL_DATA_TOKEN.
+//   - lib/espn.ts           -> ESPN (kalitsiz): Superliga, kuboklar, terma jamoalar, yoshlar, olimpiada va boshqa ligalar; gollar ham shu yerdan.
+//   - lib/thesportsdb.ts    -> TheSportsDB: zaxira manba; logotiplar. Env (ixtiyoriy): THESPORTSDB_KEY.
 
 import type { GameStatus } from "./games";
-
-const KEY = process.env.API_SPORTS_KEY;
 
 export type FetchedGame = {
   team1: string;
@@ -71,9 +62,38 @@ export type LeagueKey =
   | "bundesliga"
   | "ligue-1"
   | "champions-league"
-  | "europa-league";
+  | "europa-league"
+  | "conference-league"
+  | "afc-champions"
+  | "afc-cup"
+  | "world-cup"
+  | "euro"
+  | "nations-league"
+  | "wcq-uefa"
+  | "wcq-afc"
+  | "olympic-football"
+  | "u20-world-cup"
+  | "championship"
+  | "eredivisie"
+  | "primeira-liga"
+  | "super-lig"
+  | "saudi-pro-league"
+  | "mls"
+  | "brasileirao";
 
-export type LeagueSource = "football-data" | "thesportsdb";
+// football-data.org (jadval, to'purarlar bilan) | TheSportsDB | faqat ESPN (o'yinlar, natijalar, jadval)
+export type LeagueSource = "football-data" | "thesportsdb" | "espn";
+
+// Sayt bo'limlari (ligalar sahifasi va yon panel shu guruhlar bilan ko'rsatiladi)
+export type LeagueGroup = "top" | "kuboklar" | "uzbekiston" | "terma" | "yoshlar" | "boshqa";
+export const LEAGUE_GROUPS: { key: LeagueGroup; label: string }[] = [
+  { key: "top", label: "Top-5 chempionat" },
+  { key: "kuboklar", label: "Yevropa kuboklari" },
+  { key: "uzbekiston", label: "O'zbekiston va Osiyo" },
+  { key: "terma", label: "Terma jamoalar va jahon turnirlari" },
+  { key: "yoshlar", label: "Yoshlar va olimpiada" },
+  { key: "boshqa", label: "Boshqa mashhur ligalar" },
+];
 
 export type LeagueDef = {
   key: LeagueKey;
@@ -87,118 +107,50 @@ export type LeagueDef = {
   theSportsDbId?: string; // TheSportsDB liga raqami (bilsak): logotipni shu orqali to'g'ridan-to'g'ri topamiz
   espnSlug?: string; // ESPN'dagi liga kodi (lib/espn.ts): kalitsiz, TheSportsDB ishlamaganda asosiy manba
   aliases: string[]; // maqola tegi/sarlavhasida shu so'zlar uchrasa, maqola shu ligaga tegishli hisoblanadi
+  group: LeagueGroup; // sayt bo'limi
+  category: string; // avto-maqola shu kategoriyaga tushadi (lib/config.ts)
 };
 
+// Tartib muhim: bu musobaqalarning ahamiyat tartibi (avto-maqola va yon panelda shu tartibda).
+// ESPN kodlari (espnSlug) - o'yinlar, natijalar, jadvallar va gol urganlar uchun; football-data - to'purarlar va assistentlar uchun.
 export const FOOTBALL_LEAGUES: LeagueDef[] = [
-  { key: "uzbekistan", label: "O'zbekiston Superligasi", source: "thesportsdb", short: "UZ", color: "#0F8FB8", sub: "O'zbekiston", theSportsDbMatch: /uzbekistan/i, theSportsDbId: "4794", espnSlug: "uzb.1", aliases: ["superliga","o'zbekiston superligasi","uzbekistan super league","o'zbekiston chempionati"] },
-  { key: "premier-league", label: "Angliya - Premier Liga", source: "football-data", short: "PL", color: "#4B1D7A", sub: "Angliya", footballDataCode: "PL", aliases: ["premier liga","premier league","angliya premier ligasi","apl"] },
-  { key: "la-liga", label: "Ispaniya - La Liga", source: "football-data", short: "LL", color: "#D9501E", sub: "Ispaniya", footballDataCode: "PD", aliases: ["la liga","laliga","ispaniya la ligasi","primera"] },
-  { key: "serie-a", label: "Italiya - Seriya A", source: "football-data", short: "SA", color: "#0A6FB8", sub: "Italiya", footballDataCode: "SA", aliases: ["seriya a","serie a","italiya seriya a"] },
-  { key: "bundesliga", label: "Germaniya - Bundesliga", source: "football-data", short: "BL", color: "#C8102E", sub: "Germaniya", footballDataCode: "BL1", aliases: ["bundesliga","germaniya bundesligasi"] },
-  { key: "ligue-1", label: "Fransiya - Ligue 1", source: "football-data", short: "L1", color: "#1F3A8A", sub: "Fransiya", footballDataCode: "FL1", aliases: ["ligue 1","liga 1","fransiya ligue 1"] },
-  { key: "champions-league", label: "UEFA Chempionlar Ligasi", source: "football-data", short: "UCL", color: "#0B1F5C", sub: "Yevropa", footballDataCode: "CL", aliases: ["chempionlar ligasi","champions league","uefa chempionlar ligasi","uefa champions league"] },
-  { key: "europa-league", label: "UEFA Yevropa Ligasi", source: "thesportsdb", short: "UEL", color: "#E8771A", sub: "Yevropa", theSportsDbMatch: /europa league/i, espnSlug: "uefa.europa", aliases: ["yevropa ligasi","europa league","uefa yevropa ligasi","uefa europa league"] },
+  { key: "premier-league", label: "Angliya - Premier Liga", source: "football-data", short: "PL", color: "#4B1D7A", sub: "Angliya", footballDataCode: "PL", espnSlug: "eng.1", group: "top", category: "chempionatlar", aliases: ["premier liga","premier league","angliya premier ligasi","apl"] },
+  { key: "la-liga", label: "Ispaniya - La Liga", source: "football-data", short: "LL", color: "#D9501E", sub: "Ispaniya", footballDataCode: "PD", espnSlug: "esp.1", group: "top", category: "chempionatlar", aliases: ["la liga","laliga","ispaniya la ligasi","primera"] },
+  { key: "serie-a", label: "Italiya - Seriya A", source: "football-data", short: "SA", color: "#0A6FB8", sub: "Italiya", footballDataCode: "SA", espnSlug: "ita.1", group: "top", category: "chempionatlar", aliases: ["seriya a","serie a","italiya seriya a"] },
+  { key: "bundesliga", label: "Germaniya - Bundesliga", source: "football-data", short: "BL", color: "#C8102E", sub: "Germaniya", footballDataCode: "BL1", espnSlug: "ger.1", group: "top", category: "chempionatlar", aliases: ["bundesliga","germaniya bundesligasi"] },
+  { key: "ligue-1", label: "Fransiya - Ligue 1", source: "football-data", short: "L1", color: "#1F3A8A", sub: "Fransiya", footballDataCode: "FL1", espnSlug: "fra.1", group: "top", category: "chempionatlar", aliases: ["ligue 1","liga 1","fransiya ligue 1"] },
+  { key: "champions-league", label: "UEFA Chempionlar Ligasi", source: "football-data", short: "UCL", color: "#0B1F5C", sub: "Yevropa", footballDataCode: "CL", espnSlug: "uefa.champions", group: "kuboklar", category: "chempionatlar", aliases: ["chempionlar ligasi","champions league","uefa chempionlar ligasi","uefa champions league"] },
+  { key: "europa-league", label: "UEFA Yevropa Ligasi", source: "thesportsdb", short: "UEL", color: "#E8771A", sub: "Yevropa", theSportsDbMatch: /europa league/i, espnSlug: "uefa.europa", group: "kuboklar", category: "chempionatlar", aliases: ["yevropa ligasi","europa league","uefa yevropa ligasi","uefa europa league"] },
+  { key: "conference-league", label: "UEFA Konferensiya Ligasi", source: "espn", short: "UECL", color: "#1E9E5A", sub: "Yevropa", espnSlug: "uefa.europa.conf", group: "kuboklar", category: "chempionatlar", aliases: ["konferensiya ligasi","conference league","uefa konferensiya ligasi"] },
+  { key: "uzbekistan", label: "O'zbekiston Superligasi", source: "thesportsdb", short: "UZ", color: "#0F8FB8", sub: "O'zbekiston", theSportsDbMatch: /uzbekistan/i, theSportsDbId: "4794", espnSlug: "uzb.1", group: "uzbekiston", category: "uzbekiston", aliases: ["superliga","o'zbekiston superligasi","uzbekistan super league","o'zbekiston chempionati"] },
+  { key: "afc-champions", label: "AFC Chempionlar Ligasi", source: "espn", short: "ACL", color: "#B8860B", sub: "Osiyo", espnSlug: "afc.champions", group: "uzbekiston", category: "uzbekiston", aliases: ["afc chempionlar ligasi","afc champions league","osiyo chempionlar ligasi"] },
+  { key: "afc-cup", label: "AFC Chempionlar Ligasi 2", source: "espn", short: "AC2", color: "#7A5C12", sub: "Osiyo", espnSlug: "afc.cup", group: "uzbekiston", category: "uzbekiston", aliases: ["afc kubogi","afc cup","afc chempionlar ligasi 2"] },
+  { key: "world-cup", label: "FIFA Jahon chempionati", source: "football-data", short: "WC", color: "#8C1D40", sub: "Jahon", footballDataCode: "WC", espnSlug: "fifa.world", group: "terma", category: "terma", aliases: ["jahon chempionati","world cup","fifa jahon chempionati"] },
+  { key: "euro", label: "UEFA Yevropa chempionati", source: "football-data", short: "EURO", color: "#003DA5", sub: "Yevropa", footballDataCode: "EC", espnSlug: "uefa.euro", group: "terma", category: "terma", aliases: ["yevropa chempionati","yevro","euro"] },
+  { key: "nations-league", label: "UEFA Millatlar ligasi", source: "espn", short: "UNL", color: "#2B6CB0", sub: "Yevropa", espnSlug: "uefa.nations", group: "terma", category: "terma", aliases: ["millatlar ligasi","nations league"] },
+  { key: "wcq-uefa", label: "Jahon chempionati saralash (Yevropa)", source: "espn", short: "WCQ", color: "#6B2D5C", sub: "Yevropa", espnSlug: "fifa.worldq.uefa", group: "terma", category: "terma", aliases: ["jahon chempionati saralash","saralash o'yinlari"] },
+  { key: "wcq-afc", label: "Jahon chempionati saralash (Osiyo)", source: "espn", short: "WCQ", color: "#9C3D54", sub: "Osiyo", espnSlug: "fifa.worldq.afc", group: "terma", category: "terma", aliases: ["osiyo saralash","jahon chempionati osiyo saralash"] },
+  { key: "olympic-football", label: "Olimpiada futbol turniri", source: "espn", short: "OLY", color: "#0085C7", sub: "Yoshlar (U-23)", espnSlug: "fifa.olympics", group: "yoshlar", category: "yoshlar", aliases: ["olimpiada","olimpiada futboli","olympic football"] },
+  { key: "u20-world-cup", label: "FIFA U-20 Jahon chempionati", source: "espn", short: "U20", color: "#D4572B", sub: "Yoshlar", espnSlug: "fifa.world.u20", group: "yoshlar", category: "yoshlar", aliases: ["yoshlar jahon chempionati","u-20","u20 jahon chempionati"] },
+  { key: "championship", label: "Angliya - Chempionship", source: "football-data", short: "EFL", color: "#0C2D5E", sub: "Angliya", footballDataCode: "ELC", espnSlug: "eng.2", group: "boshqa", category: "chempionatlar", aliases: ["chempionship","championship","efl chempionship"] },
+  { key: "eredivisie", label: "Niderlandiya - Eredivisie", source: "football-data", short: "ERE", color: "#E4572E", sub: "Niderlandiya", footballDataCode: "DED", espnSlug: "ned.1", group: "boshqa", category: "chempionatlar", aliases: ["eredivisie","niderlandiya chempionati"] },
+  { key: "primeira-liga", label: "Portugaliya - Primeira Liga", source: "football-data", short: "PRI", color: "#0B6E4F", sub: "Portugaliya", footballDataCode: "PPL", espnSlug: "por.1", group: "boshqa", category: "chempionatlar", aliases: ["primeira liga","portugaliya chempionati"] },
+  { key: "super-lig", label: "Turkiya - Super Liga", source: "espn", short: "TSL", color: "#C8102E", sub: "Turkiya", espnSlug: "tur.1", group: "boshqa", category: "chempionatlar", aliases: ["super liga turkiya","turkiya super ligasi","super lig"] },
+  { key: "saudi-pro-league", label: "Saudiya Arabistoni - Pro Liga", source: "espn", short: "SPL", color: "#0B7A3E", sub: "Saudiya Arabistoni", espnSlug: "ksa.1", group: "boshqa", category: "chempionatlar", aliases: ["saudiya pro ligasi","saudi pro league"] },
+  { key: "mls", label: "AQSh - MLS", source: "espn", short: "MLS", color: "#1D2A57", sub: "AQSh", espnSlug: "usa.1", group: "boshqa", category: "chempionatlar", aliases: ["mls","major league soccer"] },
+  { key: "brasileirao", label: "Braziliya - Brasileirao", source: "football-data", short: "BRA", color: "#2E8B2E", sub: "Braziliya", footballDataCode: "BSA", espnSlug: "bra.1", group: "boshqa", category: "chempionatlar", aliases: ["brasileirao","braziliya chempionati"] },
 ];
 
-// O'yinlar markazidagi sidebar va "Ligalar" sahifasi uchun umumiy ro'yxat: futbol
-// ligalari + liga tushunchasi bo'lmagan sport turlari (MMA/Tennis/Boks).
-// `filter` - /oyinlar?liga=... filtrida ishlatiladigan qiymat (futbolda `league`
-// maydoniga, boshqalarida `category`ga mos keladi).
-export type GameCenterItem = { label: string; filter: string; short: string; color: string; sub: string; key?: string; logo?: string };
+// O'yinlar markazidagi yon panel va "Ligalar" sahifasi uchun ro'yxat (faqat futbol musobaqalari).
+// `filter` - /oyinlar?liga=... filtrida ishlatiladigan qiymat (o'yinning `league` maydoniga mos keladi).
+export type GameCenterItem = { label: string; filter: string; short: string; color: string; sub: string; key?: string; logo?: string; group?: LeagueGroup };
 
-export const GAME_CENTER_ITEMS: GameCenterItem[] = [
-  ...FOOTBALL_LEAGUES.map((l) => ({ label: l.label, filter: l.label, short: l.short, color: l.color, sub: l.sub, key: l.key as string })),
-  { label: "MMA", filter: "mma", short: "🥋", color: "#6D3FC9", sub: "Jang kechalari", logo: "/icons/sport-mma.svg" },
-  { label: "Tennis", filter: "tennis", short: "🎾", color: "#A16207", sub: "ATP va WTA", logo: "/icons/sport-tennis.svg" },
-  { label: "Boks", filter: "boks", short: "🥊", color: "#C93B3B", sub: "Professional boks", logo: "/icons/sport-boks.svg" },
-];
-
-/* ---------- MMA: API-Sports ---------- */
-// Diqqat: API-MMA (v1.mma.api-sports.io) asosiy futbol API'sidan ALOHIDA mahsulot -
-// bir xil hisob/kalit bilan ishlaydi, lekin dashboard.api-football.com'da unga
-// ALOHIDA obuna (bepul reja ham bo'lsa-da, faollashtirish kerak) bo'lishi shart,
-// aks holda so'rovlar "http_error" bilan qaytadi. Bu qism, futboldan farqli o'laroq,
-// joriy mavsum cheklovisiz ishlashi tasdiqlangan.
-
-function hasApiErrors(json: unknown): boolean {
-  const e = (json as { errors?: unknown } | null)?.errors;
-  if (!e) return false;
-  if (Array.isArray(e)) return e.length > 0;
-  if (typeof e === "object") return Object.keys(e as object).length > 0;
-  return false;
-}
-
-function extractErrorDetail(json: unknown): string | undefined {
-  const e = (json as { errors?: unknown } | null)?.errors;
-  if (!e) return undefined;
-  if (Array.isArray(e)) return e.length ? String(e[0]).slice(0, 200) : undefined;
-  if (typeof e === "object") {
-    const vals = Object.values(e as Record<string, unknown>);
-    return vals.length ? String(vals[0]).slice(0, 200) : undefined;
-  }
-  return String(e).slice(0, 200);
-}
-
-async function apiSportsGet<T>(
-  host: string,
-  path: string
-): Promise<{ ok: true; data: T } | { ok: false; reason: SyncFailReason; detail?: string }> {
-  if (!KEY) return { ok: false, reason: "no_key", detail: "API_SPORTS_KEY topilmadi" };
-  try {
-    const res = await fetch(`https://${host}.api-sports.io${path}`, {
-      headers: { "x-apisports-key": KEY },
-      cache: "no-store",
-    });
-    if (res.status === 429) return { ok: false, reason: "rate_limited" };
-
-    let json: unknown = null;
-    try {
-      json = await res.json();
-    } catch {
-      /* javob JSON emas - pastda umumiy xato sifatida qaytariladi */
-    }
-
-    if (!res.ok) return { ok: false, reason: "http_error", detail: extractErrorDetail(json) ?? `HTTP ${res.status}` };
-    if (hasApiErrors(json)) {
-      const detail = extractErrorDetail(json);
-      const rateLimited = detail ? /limit|too many|quota/i.test(detail) : false;
-      return { ok: false, reason: rateLimited ? "rate_limited" : "http_error", detail };
-    }
-    return { ok: true, data: json as T };
-  } catch {
-    return { ok: false, reason: "network_error" };
-  }
-}
-
-function mapMmaStatus(short: string | undefined): GameStatus {
-  if (!short || short === "NS" || short === "TBD") return "rejalashtirilgan";
-  if (short === "FT" || short === "FIN") return "tugadi";
-  return "jonli";
-}
-
-type FightsResponse = {
-  response: {
-    date: string;
-    status?: { short?: string };
-    teams?: { home?: { name?: string }; away?: { name?: string } };
-  }[];
-};
-
-// `date`: "YYYY-MM-DD" — Kecha/Bugun/Ertaga tabidan tanlangan sana (default: bugun,
-// chaqiruvchi joyda beriladi).
-export async function fetchMmaGamesForDate(date: string): Promise<SyncResult> {
-  const res = await apiSportsGet<FightsResponse>("v1.mma", `/fights?date=${date}`);
-  if (!res.ok) return res;
-
-  const games: FetchedGame[] = res.data.response
-    .filter((f) => f.teams?.home?.name && f.teams?.away?.name)
-    .map((f) => ({
-      team1: f.teams!.home!.name!,
-      team2: f.teams!.away!.name!,
-      time: tashkentTime(f.date),
-      status: mapMmaStatus(f.status?.short),
-      score1: null,
-      score2: null,
-    }));
-  return { ok: true, games };
-}
+export const GAME_CENTER_ITEMS: GameCenterItem[] = FOOTBALL_LEAGUES.map((l) => ({
+  label: l.label,
+  filter: l.label,
+  short: l.short,
+  color: l.color,
+  sub: l.sub,
+  key: l.key as string,
+  group: l.group,
+}));

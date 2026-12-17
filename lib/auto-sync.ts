@@ -8,9 +8,9 @@
 //   football-data.org  o'yinlar/hisob     o'yin vaqtida har 3 daqiqada, aks holda har 15 daqiqada (1 so'rov)
 //   liga jadvallari                       har liga uchun 6 soatda bir marta
 //   bombardirlar                          har liga uchun 12 soatda bir marta
-//   TheSportsDB jadvallari (Superliga...) har 6 soatda (liga raqami ma'lum bo'lsa)
-//   TheSportsDB        Superliga, Yevropa Ligasi, tennis, boks   har 30 daqiqada
-//   API-Sports (MMA)                      har 6 soatda (bepul reja kuniga 100 so'rov beradi)
+//   ESPN/TheSportsDB jadvallari (Superliga, kuboklar, yoshlar...) har 6 soatda
+//   ESPN/TheSportsDB   Superliga, kuboklar, terma, yoshlar, olimpiada...  har 30 daqiqada
+//   avto-maqolalar (tugagan o'yinlar)    har 15 daqiqada (lib/auto-article.ts)
 //   liga logotiplari (Superliga...)       logotipi yo'q bo'lsa, har 3 soatda bir marta qidiriladi
 //
 // Tashrifchi kam bo'lgan paytlarda kunlik cron (/api/cron/ligalar) ham yangilab turadi.
@@ -22,13 +22,15 @@ import { getGames } from "./games";
 import { upsertGames } from "./game-sync";
 import { fetchLeagueScorers, fetchLeagueStandings, fetchRecentMatchesAllLeagues } from "./football-data";
 import { fetchTheSportsDbTable } from "./thesportsdb";
-import { fetchBoxingGamesAny, fetchLeagueGamesAny, fetchMmaGamesAny, fetchTennisGamesAny } from "./game-sources";
+import { syncOpenLeaguesForDate } from "./game-sources";
+import { fetchEspnStandings } from "./espn";
 import { getLeagueLogos, getTsdbLeagueMeta, saveScorers, saveStandings, upsertMatches, type LeagueMatch } from "./league-store";
+import { runMatchArticles } from "./auto-article";
 import { ensureLeagueLogos } from "./league-logos";
 import { FOOTBALL_LEAGUES, type FetchedGame } from "./sports-api";
 
 const LAST_KEY = "auto:last";
-export type AutoSyncSource = "fd" | "st" | "sc" | "tt" | "tsdb" | "mma";
+export type AutoSyncSource = "fd" | "st" | "sc" | "tt" | "tsdb";
 
 async function lock(name: string, ttlSec: number): Promise<boolean> {
   try {
@@ -45,7 +47,7 @@ async function markDone(source: AutoSyncSource) {
 
 // Admin sahifasida "oxirgi yangilanish" ko'rsatish uchun.
 export async function getAutoSyncStatus(): Promise<Partial<Record<AutoSyncSource, number>>> {
-  const sources: AutoSyncSource[] = ["fd", "st", "sc", "tt", "tsdb", "mma"];
+  const sources: AutoSyncSource[] = ["fd", "st", "sc", "tt", "tsdb"];
   try {
     const vals = await kvMget(sources.map((s) => `${LAST_KEY}:${s}`), { fresh: true });
     const out: Partial<Record<AutoSyncSource, number>> = {};
@@ -153,53 +155,53 @@ export async function syncScorers(): Promise<boolean> {
   return done > 0;
 }
 
-// O'zbekiston Superligasi va Yevropa Ligasi jadvali: liga raqami kunlik o'yinlar kelganda eslab qolingan bo'ladi.
+// football-data bermaydigan musobaqalar jadvali (Superliga, kuboklar, jahon/Osiyo turnirlari...): avval ESPN, keyin TheSportsDB.
 export async function syncTsdbTables(): Promise<boolean> {
   let done = 0;
-  for (const def of FOOTBALL_LEAGUES.filter((l) => l.source === "thesportsdb")) {
-    const meta = await getTsdbLeagueMeta(def.key);
-    if (!meta) continue;
+  for (const def of FOOTBALL_LEAGUES.filter((l) => l.source !== "football-data")) {
     if (!(await lock(`tt:${def.key}`, 6 * 3600))) continue;
-    const r = await fetchTheSportsDbTable(meta.id, meta.season);
-    if (!r.ok) {
-      await unlockIfTransient(`tt:${def.key}`, r.reason);
-      continue;
+    let saved = false;
+    if (def.espnSlug) {
+      const e = await fetchEspnStandings(def.espnSlug);
+      if (e.ok) {
+        await saveStandings(def.key, e.tables).catch(() => {});
+        saved = true;
+      }
     }
-    await saveStandings(def.key, [{ title: null, rows: r.rows }]).catch(() => {});
-    done++;
+    if (!saved) {
+      const meta = await getTsdbLeagueMeta(def.key);
+      if (meta) {
+        const r = await fetchTheSportsDbTable(meta.id, meta.season);
+        if (r.ok) {
+          await saveStandings(def.key, [{ title: null, rows: r.rows }]).catch(() => {});
+          saved = true;
+        } else {
+          await unlockIfTransient(`tt:${def.key}`, r.reason);
+        }
+      }
+    }
+    if (saved) done++;
   }
   if (done) await markDone("tt");
   return done > 0;
 }
 
-// Football-data bermaydigan musobaqalar: O'zbekiston Superligasi, Yevropa Ligasi, tennis, boks (ESPN va TheSportsDB orqali).
+// football-data bermaydigan musobaqalar o'yinlari (ESPN, zaxirada TheSportsDB): kecha va bugun.
 export async function syncOpenSports(): Promise<boolean> {
   if (!(await lock("tsdb", 1800))) return false;
   for (const date of [dateTashkent(-1), dateTashkent(0)]) {
-    for (const def of FOOTBALL_LEAGUES.filter((l) => l.source === "thesportsdb")) {
-      const r = await fetchLeagueGamesAny(def, date);
-      if (r.ok) await upsertGames("futbol", r.games, date);
-      else if (r.reason === "rate_limited") return false;
-    }
-    const tennis = await fetchTennisGamesAny(date);
-    if (tennis.ok) await upsertGames("tennis", tennis.games, date);
-    const boxing = await fetchBoxingGamesAny(date);
-    if (boxing.ok) await upsertGames("boks", boxing.games, date);
+    const { rateLimited } = await syncOpenLeaguesForDate(date);
+    if (rateLimited) return false;
   }
   await markDone("tsdb");
   return true;
 }
 
-// MMA: ESPN (UFC) birinchi, API-Sports (kalit bo'lsa) zaxira. Kam so'rov: har 6 soatda.
-export async function syncMma(): Promise<boolean> {
-  if (!(await lock("mma", 6 * 3600))) return false;
-  for (const date of [dateTashkent(-1), dateTashkent(0)]) {
-    const r = await fetchMmaGamesAny(date);
-    if (r.ok) await upsertGames("mma", r.games, date);
-    else if (r.reason === "rate_limited") return false;
-  }
-  await markDone("mma");
-  return true;
+// Tugagan o'yinlar uchun avtomatik maqola (muqova rasmi bilan). Kamida 15 daqiqada bir marta, bir ishga tushishda 2 tagacha.
+export async function syncMatchArticles(): Promise<boolean> {
+  if (!(await lock("matcharticles", 15 * 60))) return false;
+  const r = await runMatchArticles({ maxNew: 2 });
+  return r.created.length > 0;
 }
 
 let lastRun = 0;
@@ -219,8 +221,10 @@ export async function runAutoSync(): Promise<void> {
   if (Date.now() - lastRun < 30_000) return;
   lastRun = Date.now();
   // Avval o'yinlar (liga raqami shu yerda eslab qolinadi), keyin jadval/bombardirlar.
-  await Promise.allSettled([syncFootballData(), syncOpenSports(), syncMma()]);
+  await Promise.allSettled([syncFootballData(), syncOpenSports()]);
   await Promise.allSettled([syncStandings(), syncScorers(), syncTsdbTables(), syncLogos()]);
+  // O'yinlar yangilangandan keyin: tugaganlar uchun maqola
+  await Promise.allSettled([syncMatchArticles()]);
 }
 
 // Sahifa ichidan chaqiriladi: javob yuborilgandan keyin yangilashni ishga tushiradi.
