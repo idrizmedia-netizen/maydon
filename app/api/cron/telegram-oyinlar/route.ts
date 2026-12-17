@@ -1,15 +1,15 @@
 // Har kuni ertalab (Toshkent 08:00) Telegram kanalga rasmlarni o'zi yuboradi. vercel.json'dagi cron shu manzilni chaqiradi.
 //
-// Nima yuboriladi (har biri ALOHIDA rasm; o'yini yo'q tur o'tkazib yuboriladi):
-//   1) bugungi o'yinlar:   futbol, tennis, MMA, boks
-//   2) kechagi natijalar:  futbol, tennis, MMA, boks
+// Nima yuboriladi (o'yini yo'q bo'lsa, o'tkazib yuboriladi):
+//   1) bugungi futbol o'yinlari
+//   2) kechagi futbol natijalari
 // Nimani yuborishni Vercel'dagi TELEGRAM_AUTO o'zgaruvchisi boshqaradi (vergul bilan):
 //   "oyinlar,natijalar" (standart), faqat o'yinlar uchun "oyinlar", o'chirish uchun "off".
-//   Sport turlarini cheklash uchun TELEGRAM_AUTO_SPORTS="futbol,tennis" (standart: futbol,tennis,mma,boks).
 //
 // Xavfsizlik: faqat `Authorization: Bearer <CRON_SECRET>` bilan chaqiriladi. Bir kunda ikki marta yuborilmasligi uchun qulf bor.
 // Qo'lda tekshirish: ?force=1 qulfni e'tiborga olmaydi (CRON_SECRET baribir kerak).
 
+import { runMatchArticles } from "@/lib/auto-article";
 import { dateTashkent } from "@/lib/format";
 import { kvIncrEx } from "@/lib/kv";
 import { postGamesToTelegram, syncGamesForDates, type TgGamesResult } from "@/lib/telegram-games";
@@ -44,7 +44,7 @@ export async function GET(req: Request) {
   const date = dateTashkent(0);
   const auto = list(process.env.TELEGRAM_AUTO, "oyinlar,natijalar");
   if (auto.includes("off")) return Response.json({ ok: true, skipped: "TELEGRAM_AUTO=off", date });
-  const sports = list(process.env.TELEGRAM_AUTO_SPORTS, "futbol,tennis,mma,boks");
+  const sports = ["futbol"];
 
   // Bir kunda bir marta: Vercel cron ba'zan so'rovni qayta yuborishi mumkin.
   if (!force) {
@@ -54,6 +54,9 @@ export async function GET(req: Request) {
 
   // O'yinlarni manbalardan bir marta yangilaymiz (kecha va bugun), keyin rasmlarni yuboramiz.
   await syncGamesForDates([dateTashkent(-1), date]);
+
+  // Tunda tugagan o'yinlar uchun maqolalar (o'chirilgan bo'lsa, hech narsa qilmaydi)
+  const articles = await runMatchArticles({ maxNew: 3 }).catch(() => null);
 
   const plan: { kind: "oyinlar" | "natijalar"; offset: number; sport: string }[] = [];
   if (auto.includes("oyinlar")) for (const sport of sports) plan.push({ kind: "oyinlar", offset: 0, sport });
@@ -78,5 +81,8 @@ export async function GET(req: Request) {
     if (!res.ok) failed = true;
     if (!res.ok && (res.reason === "not_configured" || res.reason === "local_url")) break; // qolganlari ham xato beradi
   }
-  return Response.json({ ok: !failed, date, sent: done.reduce((n, d) => n + d.sent, 0), done, skipped }, { status: failed ? 500 : 200 });
+  return Response.json(
+    { ok: !failed, date, sent: done.reduce((n, d) => n + d.sent, 0), done, skipped, articles: articles ? articles.created.length : null },
+    { status: failed ? 500 : 200 }
+  );
 }
