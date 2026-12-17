@@ -6,7 +6,7 @@ import { SESSION_COOKIE, verifySession } from "@/lib/auth";
 import { logoutAction } from "./actions";
 
 export const metadata: Metadata = {
-  title: { default: "Admin panel", template: "%s | Maydon admin" },
+  title: { default: "Admin panel", template: "%s | Maydon News admin" },
   robots: { index: false, follow: false },
 };
 
@@ -21,7 +21,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
             <Link href="/admin" className="flex items-center gap-2.5 font-extrabold tracking-tight">
               <LogoMark size={28} />
               <span>
-                Maydon <span className="font-medium text-muted">admin</span>
+                Maydon News <span className="font-medium text-muted">admin</span>
               </span>
             </Link>
             <nav aria-label="Admin menyu" className="flex flex-wrap items-center gap-x-5 gap-y-1 text-sm font-semibold">
