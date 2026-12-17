@@ -101,7 +101,7 @@ export default async function AdminDashboard({ searchParams }: Props) {
         <Link href="/admin" className={tabCls(!filter)}>
           Hammasi ({all.length})
         </Link>
-        {categories.map((c) => (
+        {categories.filter((c) => !c.hidden || count(c.slug) > 0).map((c) => (
           <Link key={c.slug} href={`/admin?kategoriya=${c.slug}`} className={tabCls(filter === c.slug)}>
             {c.name} ({count(c.slug)})
           </Link>
