@@ -10,7 +10,7 @@ import { scheduleAutoSync } from "@/lib/auto-sync";
 
 export const metadata: Metadata = {
   title: "Ligalar",
-  description: "Maydon qamrab oladigan musobaqalar: liga jadvallari, natijalar va bugungi o'yinlar.",
+  description: "Maydon News qamrab oladigan musobaqalar: liga jadvallari, natijalar va bugungi o'yinlar.",
   alternates: { canonical: "/oyinlar/ligalar" },
 };
 export const dynamic = "force-dynamic";
