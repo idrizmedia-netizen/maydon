@@ -4,7 +4,7 @@ import { categories } from "@/lib/config";
 import { getGames } from "@/lib/games";
 import { dateTashkent, dayDiff, formatDate, shiftDate, todayTashkent } from "@/lib/format";
 import { getTeamLogos } from "@/lib/team-logo";
-import { FOOTBALL_LEAGUES, GAME_CENTER_ITEMS } from "@/lib/sports-api";
+import { FOOTBALL_LEAGUES, GAME_CENTER_ITEMS, LEAGUE_GROUPS } from "@/lib/sports-api";
 import GameDatePicker from "@/components/GameDatePicker";
 import LeagueBadge from "@/components/LeagueBadge";
 import MatchRow from "@/components/MatchRow";
@@ -162,7 +162,7 @@ export default async function PublicGameCenterPage({ searchParams }: Props) {
           </div>
         ) : (
           <div className="space-y-9">
-            {categories.map((cat) => {
+            {categories.filter((c) => c.slug === "futbol").map((cat) => {
               const catGames = games.filter((g) => g.category === cat.slug);
               if (catGames.length === 0) return null;
 
@@ -248,28 +248,39 @@ export default async function PublicGameCenterPage({ searchParams }: Props) {
               </Link>
             )}
           </div>
-          <ul className="space-y-0.5 p-2">
-            {GAME_CENTER_ITEMS.map((item) => {
-              const active = sp.liga === item.filter;
+          <div className="max-h-[calc(100vh-9rem)] overflow-y-auto p-2">
+            {LEAGUE_GROUPS.map((group) => {
+              const items = GAME_CENTER_ITEMS.filter((i) => i.group === group.key);
+              if (items.length === 0) return null;
               return (
-                <li key={item.filter}>
-                  <Link
-                    href={`${filterBase}&liga=${encodeURIComponent(item.filter)}`}
-                    aria-current={active ? "true" : undefined}
-                    className={`flex items-center gap-3 rounded-xl px-2.5 py-2 transition-colors ${
-                      active ? "bg-ink text-bg" : "hover:bg-bg"
-                    }`}
-                  >
-                    <LeagueBadge short={item.short} color={item.color} logo={item.key ? leagueLogos[item.key] : item.logo ?? null} size="md" />
-                    <span className="min-w-0 flex-1">
-                      <span className={`block truncate text-sm font-bold ${active ? "text-bg" : "text-ink"}`}>{item.label}</span>
-                      <span className={`block truncate text-xs ${active ? "text-bg/70" : "text-muted"}`}>{item.sub}</span>
-                    </span>
-                  </Link>
-                </li>
+                <div key={group.key} className="mb-1.5 last:mb-0">
+                  <p className="px-2.5 pb-1 pt-2 text-[0.68rem] font-extrabold uppercase tracking-[0.14em] text-muted">{group.label}</p>
+                  <ul className="space-y-0.5">
+                    {items.map((item) => {
+                      const active = sp.liga === item.filter;
+                      return (
+                        <li key={item.filter}>
+                          <Link
+                            href={`${filterBase}&liga=${encodeURIComponent(item.filter)}`}
+                            aria-current={active ? "true" : undefined}
+                            className={`flex items-center gap-3 rounded-xl px-2.5 py-1.5 transition-colors ${
+                              active ? "bg-ink text-bg" : "hover:bg-bg"
+                            }`}
+                          >
+                            <LeagueBadge short={item.short} color={item.color} logo={item.key ? leagueLogos[item.key] : item.logo ?? null} size="md" />
+                            <span className="min-w-0 flex-1">
+                              <span className={`block truncate text-sm font-bold ${active ? "text-bg" : "text-ink"}`}>{item.label}</span>
+                              <span className={`block truncate text-xs ${active ? "text-bg/70" : "text-muted"}`}>{item.sub}</span>
+                            </span>
+                          </Link>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </div>
               );
             })}
-          </ul>
+          </div>
           <div className="border-t border-line p-2">
             <Link
               href="/oyinlar/ligalar"
