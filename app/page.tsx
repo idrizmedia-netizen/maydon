@@ -6,7 +6,7 @@ import ArticleRow from "@/components/ArticleRow";
 import { getAllArticles, getArticlesByMedia, getMostViewed } from "@/lib/articles";
 import { getGames } from "@/lib/games";
 import { formatDate, formatViews } from "@/lib/format";
-import { categories, getCategory, siteConfig } from "@/lib/config";
+import { getCategory, siteConfig, visibleCategories } from "@/lib/config";
 import { scheduleAutoSync } from "@/lib/auto-sync";
 import FavoriteTeams from "@/components/FavoriteTeams";
 import { getTeamBriefs } from "@/lib/team-data";
@@ -217,7 +217,7 @@ export default async function HomePage() {
       )}
 
       {/* Kategoriyalar bo'yicha */}
-      {categories.map((cat) => {
+      {visibleCategories.map((cat) => {
         const items = rest.filter((a) => a.category === cat.slug).slice(0, 3);
         if (items.length === 0) return null;
         return (

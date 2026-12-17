@@ -1,5 +1,5 @@
 import type { MetadataRoute } from "next";
-import { categories, siteConfig } from "@/lib/config";
+import { siteConfig, visibleCategories } from "@/lib/config";
 
 // Bu fayl brauzerga "Maydon" ilova sifatida o'rnatilishi mumkinligini aytadi.
 export default function manifest(): MetadataRoute.Manifest {
@@ -21,7 +21,7 @@ export default function manifest(): MetadataRoute.Manifest {
       { src: "/icons/icon-512.png", sizes: "512x512", type: "image/png", purpose: "any" },
       { src: "/icons/maskable-512.png", sizes: "512x512", type: "image/png", purpose: "maskable" },
     ],
-    shortcuts: categories.slice(0, 4).map((c) => ({
+    shortcuts: visibleCategories.slice(0, 4).map((c) => ({
       name: c.name,
       short_name: c.name,
       url: `/kategoriya/${c.slug}`,

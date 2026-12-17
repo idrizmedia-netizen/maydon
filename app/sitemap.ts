@@ -1,6 +1,6 @@
 import type { MetadataRoute } from "next";
 import { getAllArticles } from "@/lib/articles";
-import { categories, siteConfig } from "@/lib/config";
+import { siteConfig, visibleCategories } from "@/lib/config";
 import { FOOTBALL_LEAGUES } from "@/lib/sports-api";
 import { getTeamIndex } from "@/lib/team-data";
 import { slugify } from "@/lib/slug";
@@ -27,7 +27,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     })),
     { url: `${base}/video`, changeFrequency: "daily" as const, priority: 0.6 },
     { url: `${base}/photo`, changeFrequency: "daily" as const, priority: 0.6 },
-    ...categories.map((c) => ({
+    ...visibleCategories.map((c) => ({
       url: `${base}/kategoriya/${c.slug}`,
       changeFrequency: "daily" as const,
       priority: 0.7,
