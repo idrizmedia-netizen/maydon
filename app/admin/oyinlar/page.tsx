@@ -6,14 +6,15 @@ import { categories } from "@/lib/config";
 const gameCategories = categories.filter((c) => c.slug === "futbol");
 import { getGames, type Game } from "@/lib/games";
 import { dateTashkent, formatDate } from "@/lib/format";
-import { addBulkGamesAction, addGameAction, deleteGameAction, postGamesToTelegramAction, postLeagueTableToTelegramAction, postResultsToTelegramAction, syncLeagueAction, syncLogosAction, runArticlesNowAction, toggleAutoArticlesAction, setLeagueLogoAction, syncLeagueTablesAction, updateGameAction } from "./actions";
+import { addBulkGamesAction, addGameAction, deleteGameAction, postGamesToTelegramAction, postLeagueTableToTelegramAction, postResultsToTelegramAction, syncLeagueAction, syncLogosAction, runArticlesNowAction, toggleAutoAction, setLeagueLogoAction, syncLeagueTablesAction, updateGameAction } from "./actions";
 import { getTeamLogos } from "@/lib/team-logo";
 import { FOOTBALL_LEAGUES } from "@/lib/sports-api";
 import { kvMode } from "@/lib/kv";
 import { getAutoSyncStatus } from "@/lib/auto-sync";
 import { getLeagueLogos } from "@/lib/league-store";
 import LeagueBadge from "@/components/LeagueBadge";
-import { getLastArticleRun, isAutoArticlesOn } from "@/lib/auto-article";
+import { getLastArticleRun } from "@/lib/auto-article";
+import { envForced, isOn } from "@/lib/auto-config";
 import { telegramConfigured, telegramHint } from "@/lib/telegram";
 import { channelLink } from "@/lib/telegram-games";
 import { gamesTitle, offsetOf } from "@/lib/games-image";
@@ -62,7 +63,7 @@ const LEAGUE_LABELS: Record<string, string> = {
 };
 
 type Props = {
-  searchParams: Promise<{ kun?: string; sync?: string; league?: string; logo?: string; count?: string; reason?: string; detail?: string; bulk?: string; skipped?: string; tg?: string; tgsent?: string; tgdays?: string; tgreason?: string; tgdetail?: string; tgkind?: string; tgnote?: string; tgsport?: string; aa?: string; aan?: string; aac?: string; aat?: string; aas?: string; aae?: string; lg?: string; lgn?: string; lgm?: string; lgt?: string; lgx?: string }>;
+  searchParams: Promise<{ kun?: string; sync?: string; league?: string; logo?: string; count?: string; reason?: string; detail?: string; bulk?: string; skipped?: string; tg?: string; tgsent?: string; tgdays?: string; tgreason?: string; tgdetail?: string; tgkind?: string; tgnote?: string; tgsport?: string; aa?: string; aan?: string; aap?: string; aac?: string; aat?: string; aas?: string; aae?: string; lg?: string; lgn?: string; lgm?: string; lgt?: string; lgx?: string }>;
 };
 
 export default async function GameCenterPage({ searchParams }: Props) {
@@ -120,7 +121,11 @@ export default async function GameCenterPage({ searchParams }: Props) {
     .filter(([d]) => /^\d{4}-\d{2}-\d{2}$/.test(d ?? ""))
     .map(([date, games]) => ({ date, games: Number(games) || 0, title: gamesTitle(offsetOf(date), date, sp.tgkind === "natijalar" ? "natijalar" : "oyinlar", sp.tgsport ?? "all") }));
   const tgOk = telegramConfigured();
-  const aaOn = await isAutoArticlesOn().catch(() => true);
+  const flags = {
+    articles: await isOn("articles").catch(() => true),
+    results: await isOn("results").catch(() => true),
+    lineups: await isOn("lineups").catch(() => true),
+  };
   const aaLast = await getLastArticleRun();
   const tgLink = channelLink();
 
@@ -349,7 +354,7 @@ export default async function GameCenterPage({ searchParams }: Props) {
 
       {sp.aa === "ok" && (
         <div className="mb-6 rounded border border-[#1B8A4B] bg-[#1B8A4B]/10 px-4 py-3 text-sm font-semibold text-[#1B8A4B]">
-          <p>{sp.aan} ta maqola yaratildi va saytga chiqarildi.</p>
+          <p>{sp.aan} ta maqola saytga chiqarildi, {sp.aap ?? 0} ta natija xabari Telegram'ga yuborildi.</p>
           {sp.aat && <p className="mt-1 font-normal">{sp.aat}</p>}
           {sp.aae && <p className="mt-1 font-normal text-[#A16207]">Xatolar: {sp.aae}</p>}
         </div>
@@ -372,33 +377,55 @@ export default async function GameCenterPage({ searchParams }: Props) {
       )}
 
       <section className="mb-8 rounded border border-line bg-surface p-4">
-        <h2 className="mb-1 text-lg font-extrabold tracking-tight">Avto-maqolalar (o'yin tugagach)</h2>
+        <h2 className="mb-1 text-lg font-extrabold tracking-tight">Avtomatik xabarlar</h2>
         <p className="mb-3 text-xs text-muted">
-          Futbol o'yini tugagach, sayt o'zi yangilik yozadi: sarlavha, hisob, kim va qaysi daqiqada gol urgani, muqova sifatida o'yin kartochkasi
-          (jamoa logolari, hisob, gol urganlar). Ma'lumot ESPN'dan olinadi, matnga faqat aniq ma'lumot yoziladi. Maqola saytga chiqadi
-          {tgOk ? " va Telegram kanalga ham yuboriladi" : " (Telegram sozlansa, kanalga ham yuboriladi)"}. Eng muhim musobaqalar birinchi navbatda; kuniga
-          12 tagacha.
+          Sayt o'zi ishlaydi: o'yin tugagach saytga maqola yozadi, Telegram kanalga natija xabarini (o'yin rasmi, sarlavha, gol urganlar)
+          yuboradi; o'yin boshlanishidan oldin asosiy tarkiblarni yuboradi. Ma'lumot ESPN'dan olinadi, matnga faqat aniq ma'lumot yoziladi.
+          Telegram xabarlari uchun TELEGRAM_BOT_TOKEN va TELEGRAM_CHANNEL_ID kerak{tgOk ? " (sozlangan)" : " (hozircha sozlanmagan)"}.
         </p>
+        <ul className="mb-3 space-y-2">
+          {(
+            [
+              { flag: "articles", title: "O'yin maqolalari (saytga)", note: "kuniga 12 tagacha" },
+              { flag: "results", title: "Natija xabarlari (Telegram)", note: "o'yin tugagach, kuniga 25 tagacha" },
+              { flag: "lineups", title: "Asosiy tarkiblar (Telegram)", note: "o'yindan ~1 soat oldin, kuniga 12 tagacha" },
+            ] as const
+          ).map((f) => (
+            <li key={f.flag} className="flex flex-wrap items-center gap-3">
+              <span className={`w-24 rounded-full px-3 py-1 text-center text-xs font-bold ${flags[f.flag] ? "bg-[#1B8A4B]/15 text-[#1B8A4B]" : "bg-[#C93B3B]/15 text-[#C93B3B]"}`}>
+                {flags[f.flag] ? "Yoqilgan" : "O'chirilgan"}
+              </span>
+              <span className="text-sm font-semibold">{f.title}</span>
+              <span className="text-xs text-muted">{f.note}</span>
+              {envForced(f.flag) ? (
+                <span className="text-xs text-[#A16207]">Vercel o'zgaruvchisi bilan o'chirilgan</span>
+              ) : (
+                <form action={toggleAutoAction.bind(null, f.flag, !flags[f.flag], offset)}>
+                  <button type="submit" className="rounded border border-line bg-bg px-3 py-1 text-xs font-semibold hover:bg-line">
+                    {flags[f.flag] ? "O'chirish" : "Yoqish"}
+                  </button>
+                </form>
+              )}
+            </li>
+          ))}
+        </ul>
         <div className="flex flex-wrap items-center gap-3">
-          <span className={`rounded-full px-3 py-1 text-xs font-bold ${aaOn ? "bg-[#1B8A4B]/15 text-[#1B8A4B]" : "bg-[#C93B3B]/15 text-[#C93B3B]"}`}>
-            {aaOn ? "Yoqilgan" : "O'chirilgan"}
-          </span>
-          <form action={toggleAutoArticlesAction.bind(null, !aaOn, offset)}>
-            <button type="submit" className="rounded border border-line bg-bg px-3.5 py-2 text-sm font-semibold hover:bg-line">
-              {aaOn ? "O'chirish" : "Yoqish"}
-            </button>
-          </form>
           <form action={runArticlesNowAction.bind(null, offset)}>
             <button type="submit" className="rounded bg-ink px-3.5 py-2 text-sm font-bold text-bg">
-              📰 Hozir tekshirib, maqola yaratish
+              📰 Hozir tekshirish
             </button>
           </form>
           {aaLast && (
             <span className="text-xs text-muted">
-              Oxirgi tekshiruv: {at(aaLast.at)} · {aaLast.created} ta maqola{aaLast.skipped ? ` · ${aaLast.skipped}` : ""}
+              Oxirgi tekshiruv: {at(aaLast.at)} · {aaLast.created} ta maqola · {aaLast.posted ?? 0} ta Telegram xabari{aaLast.skipped ? ` · ${aaLast.skipped}` : ""}
             </span>
           )}
         </div>
+        <p className="mt-3 text-xs text-muted">
+          Hech kim saytga kirmasa ham yangilanib turishi uchun tashqi chaqiruv kerak: cron-job.org (yoki UptimeRobot) ga har 5 daqiqada
+          <code className="mx-1 rounded bg-bg px-1">/api/cron/tezkor</code>
+          manzilini qo'shing (README'da yozilgan).
+        </p>
       </section>
 
       <section className="mb-8 rounded border border-line bg-surface p-4">

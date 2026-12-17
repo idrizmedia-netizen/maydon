@@ -25,7 +25,8 @@ import { fetchLeagueGamesAny } from "@/lib/game-sources";
 import { parseBulkGames } from "@/lib/bulk-games";
 import { ensureLeagueLogos, warmTeamLogos } from "@/lib/league-logos";
 import { kvSet } from "@/lib/kv";
-import { runMatchArticles, setAutoArticles } from "@/lib/auto-article";
+import { runMatchArticles } from "@/lib/auto-article";
+import { setFlag, type AutoFlag } from "@/lib/auto-config";
 import { postGamesToTelegram, postLeagueTableToTelegram, type TgGamesResult } from "@/lib/telegram-games";
 
 async function requireAdmin() {
@@ -284,7 +285,7 @@ export async function runArticlesNowAction(tab: number, _formData: FormData) {
   const r = await runMatchArticles({ force: true, maxNew: 3 });
   revalidateTag("kv");
   revalidatePath("/admin/oyinlar");
-  const q = new URLSearchParams({ aa: r.created.length > 0 ? "ok" : r.errors.length > 0 ? "err" : "none", aan: String(r.created.length), aac: String(r.candidates) });
+  const q = new URLSearchParams({ aa: r.created.length > 0 || r.posted > 0 ? "ok" : r.errors.length > 0 ? "err" : "none", aan: String(r.created.length), aap: String(r.posted), aac: String(r.candidates) });
   if (tab !== 0) q.set("kun", String(tab));
   if (r.created.length) q.set("aat", r.created.map((c) => c.title).join(" | ").slice(0, 400));
   if (r.skipped) q.set("aas", r.skipped);
@@ -292,9 +293,9 @@ export async function runArticlesNowAction(tab: number, _formData: FormData) {
   redirect(`/admin/oyinlar?${q.toString()}`);
 }
 
-export async function toggleAutoArticlesAction(on: boolean, tab: number, _formData: FormData) {
+export async function toggleAutoAction(flag: AutoFlag, on: boolean, tab: number, _formData: FormData) {
   await requireAdmin();
-  await setAutoArticles(on);
+  await setFlag(flag, on);
   revalidatePath("/admin/oyinlar");
   redirect(`/admin/oyinlar?aa=${on ? "on" : "off"}${tab !== 0 ? `&kun=${tab}` : ""}`);
 }
