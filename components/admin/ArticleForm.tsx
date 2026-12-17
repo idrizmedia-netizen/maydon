@@ -79,7 +79,7 @@ export default function ArticleForm({
             <option value="" disabled>
               Tanlang...
             </option>
-            {categories.map((c) => (
+            {categories.filter((c) => !c.hidden || c.slug === initial.category).map((c) => (
               <option key={c.slug} value={c.slug}>
                 {c.name}
               </option>
