@@ -22,7 +22,8 @@ import { getGames, purgeNonFootballGames } from "./games";
 import { upsertGames } from "./game-sync";
 import { fetchLeagueScorers, fetchLeagueStandings, fetchRecentMatchesAllLeagues } from "./football-data";
 import { fetchTheSportsDbTable } from "./thesportsdb";
-import { syncOpenLeaguesForDate } from "./game-sources";
+import { backfillOpenLeague, syncOpenLeaguesForDate } from "./game-sources";
+import { runLineups } from "./auto-lineups";
 import { fetchEspnStandings } from "./espn";
 import { getLeagueLogos, getTsdbLeagueMeta, saveScorers, saveStandings, upsertMatches, type LeagueMatch } from "./league-store";
 import { runMatchArticles } from "./auto-article";
@@ -189,7 +190,7 @@ export async function syncTsdbTables(): Promise<boolean> {
 // football-data bermaydigan musobaqalar o'yinlari (ESPN, zaxirada TheSportsDB): kecha va bugun.
 export async function syncOpenSports(): Promise<boolean> {
   if (!(await lock("tsdb", 1800))) return false;
-  for (const date of [dateTashkent(-1), dateTashkent(0)]) {
+  for (const date of [dateTashkent(-1), dateTashkent(0), dateTashkent(1)]) {
     const { rateLimited } = await syncOpenLeaguesForDate(date);
     if (rateLimited) return false;
   }
@@ -199,9 +200,26 @@ export async function syncOpenSports(): Promise<boolean> {
 
 // Tugagan o'yinlar uchun avtomatik maqola (muqova rasmi bilan). Kamida 15 daqiqada bir marta, bir ishga tushishda 2 tagacha.
 export async function syncMatchArticles(): Promise<boolean> {
-  if (!(await lock("matcharticles", 15 * 60))) return false;
-  const r = await runMatchArticles({ maxNew: 2 });
-  return r.created.length > 0;
+  if (!(await lock("matcharticles", 4 * 60))) return false;
+  const r = await runMatchArticles({ maxNew: 3 });
+  return r.created.length > 0 || r.posted > 0;
+}
+
+// O'yin boshlanishidan oldin asosiy tarkiblar (Telegram). 3 daqiqada bir marta.
+export async function syncLineups(): Promise<boolean> {
+  if (!(await lock("lineups", 3 * 60))) return false;
+  return (await runLineups({ maxNew: 4 })).posted > 0;
+}
+
+// ESPN musobaqalari tarixini to'ldirish: navbat bilan har safar bitta musobaqa (-10..+10 kun), har biri 12 soatda bir marta.
+// Natijada "Natijalar" va "Keyingi o'yinlar" ro'yxatlari ham to'lib boradi.
+export async function syncBackfill(): Promise<boolean> {
+  for (const def of FOOTBALL_LEAGUES.filter((l) => l.source !== "football-data")) {
+    if (!(await lock(`bf:${def.key}`, 12 * 3600))) continue;
+    await backfillOpenLeague(def);
+    return true; // bir ishga tushishda bitta musobaqa
+  }
+  return false;
 }
 
 // Eski sport turlari (tennis, MMA, boks) o'yinlarini bazadan tozalash: kuniga bir marta.
@@ -230,7 +248,7 @@ export async function runAutoSync(): Promise<void> {
   await Promise.allSettled([syncFootballData(), syncOpenSports()]);
   await Promise.allSettled([syncStandings(), syncScorers(), syncTsdbTables(), syncLogos()]);
   // O'yinlar yangilangandan keyin: tugaganlar uchun maqola
-  await Promise.allSettled([syncMatchArticles(), syncPurgeOldSports()]);
+  await Promise.allSettled([syncLineups(), syncMatchArticles(), syncBackfill(), syncPurgeOldSports()]);
 }
 
 // Sahifa ichidan chaqiriladi: javob yuborilgandan keyin yangilashni ishga tushiradi.

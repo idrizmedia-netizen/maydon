@@ -51,7 +51,8 @@ type Competitor = {
   homeAway?: string;
   score?: string | number | null;
   winner?: boolean;
-  team?: { id?: string; displayName?: string; shortDisplayName?: string; logo?: string };
+  team?: { id?: string; displayName?: string; shortDisplayName?: string; logo?: string; color?: string; alternateColor?: string };
+  shootoutScore?: string | number | null;
   athlete?: { displayName?: string; fullName?: string; flag?: { href?: string } };
   linescores?: { value?: number; winner?: boolean }[];
 };
@@ -264,4 +265,55 @@ export async function fetchEspnStandings(slug: string): Promise<{ ok: true; tabl
     tables.push({ title: g.name && groups.length > 1 ? g.name : null, rows: rowsOf(entries) });
   }
   return tables.length > 0 ? { ok: true, tables } : { ok: false, reason: "not_found" };
+}
+
+/* ---------- Asosiy tarkiblar (o'yindan oldin) ---------- */
+
+export type LineupPlayer = { name: string; jersey: string; pos: string };
+export type TeamLineup = { side: "home" | "away"; team: string; logo: string | null; color: string | null; formation: string | null; players: LineupPlayer[] };
+
+type SummaryJson = {
+  rosters?: {
+    homeAway?: string;
+    formation?: string | { name?: string };
+    team?: { displayName?: string; logo?: string; logos?: { href?: string }[]; color?: string };
+    roster?: {
+      starter?: boolean;
+      jersey?: string | number;
+      formationPlace?: string | number;
+      athlete?: { displayName?: string; shortName?: string; fullName?: string };
+      position?: { abbreviation?: string };
+    }[];
+  }[];
+};
+
+// O'yin tarkiblari (odatda o'yindan ~1 soat oldin e'lon qilinadi). Ikkala jamoada ham kamida 11 ta asosiy futbolchi bo'lsagina qaytaradi.
+export async function fetchEspnLineups(slug: string, eventId: string): Promise<{ ok: true; lineups: TeamLineup[] } | Fail> {
+  const r = await espnGet<SummaryJson>(`soccer/${slug}/summary?event=${encodeURIComponent(eventId)}`);
+  if (!r.ok) return r;
+  const out: TeamLineup[] = [];
+  for (const ro of r.json.rosters ?? []) {
+    const starters = (ro.roster ?? [])
+      .filter((p) => p.starter)
+      .sort((a, b) => (Number(a.formationPlace) || 99) - (Number(b.formationPlace) || 99));
+    const name = ro.team?.displayName;
+    if (!name || starters.length < 11) continue;
+    const logo = ro.team?.logo ?? ro.team?.logos?.[0]?.href ?? null;
+    out.push({
+      side: ro.homeAway === "away" ? "away" : "home",
+      team: name,
+      logo: logo && logo.startsWith("https://") ? logo : null,
+      color: ro.team?.color ? `#${ro.team.color.replace(/^#/, "")}` : null,
+      formation: typeof ro.formation === "string" ? ro.formation : ro.formation?.name ?? null,
+      players: starters.slice(0, 11).map((p) => ({
+        name: p.athlete?.displayName ?? p.athlete?.fullName ?? p.athlete?.shortName ?? "?",
+        jersey: p.jersey !== undefined && p.jersey !== null ? String(p.jersey) : "",
+        pos: p.position?.abbreviation ?? "",
+      })),
+    });
+  }
+  const home = out.find((l) => l.side === "home");
+  const away = out.find((l) => l.side === "away");
+  if (!home || !away) return { ok: false, reason: "not_found" };
+  return { ok: true, lineups: [home, away] };
 }

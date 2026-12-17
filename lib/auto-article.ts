@@ -1,49 +1,49 @@
-// Avtomatik o'yin maqolalari: futbol o'yini tugagach, ESPN ma'lumotidan (hisob, gol urganlar, daqiqalar) yangilik yaratib,
-// muqova rasmi (lib/match-image.tsx) bilan saytga chiqaradi va (sozlangan bo'lsa) Telegram kanalga yuboradi.
+// O'yin tugagach avtomatik: (1) saytga maqola (muqova rasmi bilan), (2) Telegram kanalga INLINE uslubidagi natija xabari
+// (o'yin kartochkasi rasmi + qisqa sarlavha + gol urganlar + havola).
 //
-// Qachon ishlaydi: tashrifchi sahifa ochganda (lib/auto-sync.ts, har 15 daqiqada) va kunlik cron'larda; admin paneldan qo'lda ham.
-// Cheklovlar (kanal va sayt maqolalarga to'lib ketmasligi uchun):
-//   - bir o'yin uchun BIR maqola (qulf kaliti 30 kun saqlanadi);
-//   - bir ishga tushishda ko'pi bilan `maxNew` ta, kuniga ko'pi bilan AUTO_ARTICLES_MAX_DAY (standart 12) ta;
+// Maqola Telegram'ga yuborilmaydi: kanalga natija xabari boradi, maqolalar esa (qo'lda yozilganlar) boshqa mavzularda.
+// Natija xabarining tugmasi shu o'yin maqolasiga olib boradi.
+//
+// Qachon ishlaydi: tashqi chaqiruv (/api/cron/tezkor, har 5 daqiqada), tashrifchi sahifa ochganda (lib/auto-sync.ts) va kunlik cron'larda.
+// Cheklovlar (kanal va sayt to'lib ketmasligi uchun):
+//   - bir o'yin uchun bir maqola va bir Telegram xabari (qulf kaliti 30 kun saqlanadi);
+//   - bir ishga tushishda ko'pi bilan `maxNew` ta o'yin;
+//   - kuniga: maqola AUTO_ARTICLES_MAX_DAY (standart 12), Telegram natijalari AUTO_RESULTS_MAX_DAY (standart 25);
 //   - eng muhim musobaqalar (lib/sports-api.ts tartibi) birinchi navbatda;
-//   - faqat so'nggi 40 soatda tugagan o'yinlar.
-// Sozlash: admin paneldagi yoqish/o'chirish tugmasi yoki Vercel'da AUTO_ARTICLES=off; Telegram uchun AUTO_ARTICLES_TELEGRAM=off.
+//   - maqola uchun so'nggi 40 soatda tugagan o'yinlar, Telegram natijasi uchun faqat so'nggi 6 soatda tugaganlar.
+// Sozlash: admin paneldagi tugmalar yoki Vercel'da AUTO_ARTICLES=off, AUTO_RESULTS_TELEGRAM=off.
 
 import { revalidatePath, revalidateTag } from "next/cache";
 import { saveArticle } from "./articles";
+import { isOn, setFlag } from "./auto-config";
 import { fetchEspnEvents } from "./espn";
 import { dateTashkent, todayTashkent } from "./format";
 import { getGames } from "./games";
 import { kvDel, kvGet, kvIncrEx, kvMode, kvSet } from "./kv";
 import { getLeagueLogos } from "./league-store";
+import { sendPhotoUpload, channelLink } from "./telegram-games";
 import { prepareMatchImage, renderMatchPng } from "./match-image";
-import { buildMatchArticle, reportsFromEvents, type MatchReport } from "./match-report";
+import { buildMatchArticle, reportsFromEvents, resultCaption, type MatchReport } from "./match-report";
+import { siteConfig } from "./config";
 import { FOOTBALL_LEAGUES } from "./sports-api";
-import { postArticleToTelegram, telegramConfigured } from "./telegram";
+import { cleanChannelId, postArticleToTelegram, telegramConfigured } from "./telegram";
 
-const ENABLED_KEY = "cfg:autoarticles";
 const LAST_KEY = "auto:art:last";
 
-export async function isAutoArticlesOn(): Promise<boolean> {
-  if (process.env.AUTO_ARTICLES?.toLowerCase() === "off") return false;
-  const v = await kvGet(ENABLED_KEY, { fresh: true }).catch(() => null);
-  return v !== "off";
-}
-
-export async function setAutoArticles(on: boolean): Promise<void> {
-  await kvSet(ENABLED_KEY, on ? "on" : "off");
-}
+export const isAutoArticlesOn = () => isOn("articles");
+export const setAutoArticles = (on: boolean) => setFlag("articles", on);
 
 export type ArticleRunResult = {
   ok: boolean;
-  created: { title: string; slug: string; telegram: boolean }[];
+  created: { title: string; slug: string; telegram: boolean }[]; // saytga chiqqan maqolalar
+  posted: number; // Telegram'ga yuborilgan natija xabarlari
   checkedLeagues: number;
   candidates: number;
   skipped?: string;
   errors: string[];
 };
 
-export type LastRun = { at: number; created: number; skipped?: string; errors: number };
+export type LastRun = { at: number; created: number; posted?: number; skipped?: string; errors: number };
 export async function getLastArticleRun(): Promise<LastRun | null> {
   const raw = await kvGet(LAST_KEY, { fresh: true }).catch(() => null);
   try {
@@ -53,7 +53,9 @@ export async function getLastArticleRun(): Promise<LastRun | null> {
   }
 }
 
-const dayKey = (date: string) => `auto:art:n:${date}`;
+const artDayKey = (date: string) => `auto:art:n:${date}`;
+const resDayKey = (date: string) => `auto:res:n:${date}`;
+const RESULT_MAX_AGE_H = 6;
 
 // Rasmni bazaga saqlaydi (maqola rasmlari bilan bir xil usul) va manzilini qaytaradi.
 async function storeImage(png: ArrayBuffer): Promise<string> {
@@ -62,9 +64,8 @@ async function storeImage(png: ArrayBuffer): Promise<string> {
   return `/api/img/${id}`;
 }
 
-async function publish(r: MatchReport, leagueLogos: Record<string, string>): Promise<{ slug: string; title: string; telegram: boolean }> {
+async function publishArticle(r: MatchReport, png: ArrayBuffer): Promise<{ slug: string; title: string; telegram: boolean }> {
   const draft = buildMatchArticle(r);
-  const png = await renderMatchPng(await prepareMatchImage(r, leagueLogos[r.def.key] ?? null));
   const image = await storeImage(png);
   const slug = await saveArticle({
     title: draft.title,
@@ -81,28 +82,45 @@ async function publish(r: MatchReport, leagueLogos: Record<string, string>): Pro
     media: "none",
   });
 
+  // Standart: maqola Telegram'ga yuborilmaydi (kanalga natija xabari boradi). Kerak bo'lsa: AUTO_ARTICLES_TELEGRAM=on
   let telegram = false;
-  if (process.env.AUTO_ARTICLES_TELEGRAM?.toLowerCase() !== "off" && telegramConfigured()) {
+  if (process.env.AUTO_ARTICLES_TELEGRAM?.toLowerCase() === "on" && telegramConfigured()) {
     const t = await postArticleToTelegram({ slug, title: draft.title, excerpt: draft.excerpt, image, category: r.def.category, tags: draft.tags }).catch(() => null);
     telegram = Boolean(t && t.ok);
   }
   return { slug, title: draft.title, telegram };
 }
 
+// Natija xabari: o'yin kartochkasi rasmi + sarlavha + gollar + havola, tugmalar bilan.
+async function postResult(r: MatchReport, png: ArrayBuffer, url: string): Promise<void> {
+  const link = channelLink();
+  const buttons = [{ text: "Batafsil →", url }, ...(link ? [{ text: "Kanalga obuna", url: link }] : [])];
+  const res = await sendPhotoUpload(cleanChannelId(process.env.TELEGRAM_CHANNEL_ID), png, resultCaption(r, url), { inline_keyboard: [buttons] });
+  if (!res.ok) throw new Error(`Telegram: ${res.description ?? "xato"}`);
+}
+
 export async function runMatchArticles(opts: { maxNew?: number; force?: boolean } = {}): Promise<ArticleRunResult> {
-  const result: ArticleRunResult = { ok: true, created: [], checkedLeagues: 0, candidates: 0, errors: [] };
+  const result: ArticleRunResult = { ok: true, created: [], posted: 0, checkedLeagues: 0, candidates: 0, errors: [] };
   const finish = async (r: ArticleRunResult) => {
-    await kvSet(LAST_KEY, JSON.stringify({ at: Date.now(), created: r.created.length, skipped: r.skipped, errors: r.errors.length } satisfies LastRun)).catch(() => {});
+    await kvSet(LAST_KEY, JSON.stringify({ at: Date.now(), created: r.created.length, posted: r.posted, skipped: r.skipped, errors: r.errors.length } satisfies LastRun)).catch(() => {});
     return r;
   };
   if (kvMode() === "none") return finish({ ...result, ok: false, skipped: "baza ulanmagan" });
-  if (!opts.force && !(await isAutoArticlesOn())) return finish({ ...result, skipped: "avto-maqolalar o'chirilgan" });
+
+  // Qo'lda ishga tushirilganda (force) maqola yoqilmagan bo'lsa ham yaratiladi; Telegram esa faqat yoqilgan bo'lsa yuboriladi.
+  const articlesOn = opts.force || (await isOn("articles"));
+  const resultsOn = (await isOn("results")) && telegramConfigured();
+  if (!articlesOn && !resultsOn) return finish({ ...result, skipped: "avto-maqolalar va Telegram natijalari o'chirilgan" });
 
   const today = dateTashkent(0);
-  const cap = Number(process.env.AUTO_ARTICLES_MAX_DAY) || 12;
-  const doneToday = Number(await kvGet(dayKey(today), { fresh: true }).catch(() => "0")) || 0;
-  const limit = Math.min(opts.maxNew ?? 3, cap - doneToday);
-  if (limit <= 0) return finish({ ...result, skipped: `kunlik limit (${cap}) to'ldi` });
+  const artCap = Number(process.env.AUTO_ARTICLES_MAX_DAY) || 12;
+  const resCap = Number(process.env.AUTO_RESULTS_MAX_DAY) || 25;
+  const artDone = Number(await kvGet(artDayKey(today), { fresh: true }).catch(() => "0")) || 0;
+  const resDone = Number(await kvGet(resDayKey(today), { fresh: true }).catch(() => "0")) || 0;
+  const artLeft = articlesOn && (opts.force || artDone < artCap);
+  const resLeft = resultsOn && resDone < resCap;
+  if (!artLeft && !resLeft) return finish({ ...result, skipped: "kunlik limit to'ldi" });
+  const limit = opts.maxNew ?? 3;
 
   // Qaysi ligalarni tekshiramiz: bazada tugagan o'yini bor ligalar (qo'lda ishga tushirilganda - hammasi).
   let defs = FOOTBALL_LEAGUES.filter((l) => l.espnSlug);
@@ -129,23 +147,52 @@ export async function runMatchArticles(opts: { maxNew?: number; force?: boolean 
   result.candidates = reports.length;
 
   const leagueLogos = await getLeagueLogos().catch(() => ({} as Record<string, string>));
+  let processed = 0;
   for (const r of reports) {
-    if (result.created.length >= limit) break;
+    if (processed >= limit) break;
     // Gol urganlar hali ESPN'da yangilanmagan bo'lsa (hisob bor, gollar ro'yxati to'liq emas), biroz kutamiz.
     const ageH = (Date.now() - r.kickoffMs) / 3_600_000;
     if (r.goals.length < r.homeScore + r.awayScore && ageH < 4) continue;
 
-    const claimKey = `auto:art:done:${r.key}`;
-    if ((await kvIncrEx(claimKey, 30 * 86400).catch(() => 2)) !== 1) continue; // allaqachon yaratilgan yoki boshqa jarayon olgan
+    // Nima qilish kerak: maqola, Telegram natijasi yoki ikkalasi (har biri o'z qulfi bilan, bir marta)
+    const wantArticle = artLeft && (await kvGet(`auto:art:done:${r.key}`, { fresh: true }).catch(() => null)) === null;
+    const wantResult = resLeft && ageH <= RESULT_MAX_AGE_H && (await kvGet(`auto:res:done:${r.key}`, { fresh: true }).catch(() => null)) === null;
+    if (!wantArticle && !wantResult) continue;
+    processed++;
+
+    let png: ArrayBuffer | null = null;
+    let articleSlug: string | null = null;
     try {
-      const made = await publish(r, leagueLogos);
-      result.created.push(made);
-      await kvIncrEx(dayKey(today), 36 * 3600).catch(() => 0);
+      png = await renderMatchPng(await prepareMatchImage(r, leagueLogos[r.def.key] ?? null));
+
+      if (wantArticle && (await kvIncrEx(`auto:art:done:${r.key}`, 30 * 86400).catch(() => 2)) === 1) {
+        try {
+          const made = await publishArticle(r, png);
+          result.created.push(made);
+          articleSlug = made.slug;
+          await kvIncrEx(artDayKey(today), 36 * 3600).catch(() => 0);
+        } catch (e) {
+          // 3 martagacha qayta uriniladi, keyin tashlab ketiladi.
+          const tries = await kvIncrEx(`auto:art:try:${r.key}`, 12 * 3600).catch(() => 9);
+          if (tries < 3) await kvDel(`auto:art:done:${r.key}`).catch(() => {});
+          throw e;
+        }
+      }
+
+      if (wantResult && (await kvIncrEx(`auto:res:done:${r.key}`, 30 * 86400).catch(() => 2)) === 1) {
+        try {
+          const url = articleSlug ? `${siteConfig.url}/yangilik/${articleSlug}` : `${siteConfig.url}/oyinlar/ligalar/${r.def.key}`;
+          await postResult(r, png, url);
+          result.posted++;
+          await kvIncrEx(resDayKey(today), 36 * 3600).catch(() => 0);
+        } catch (e) {
+          const tries = await kvIncrEx(`auto:res:try:${r.key}`, 12 * 3600).catch(() => 9);
+          if (tries < 3) await kvDel(`auto:res:done:${r.key}`).catch(() => {});
+          throw e;
+        }
+      }
     } catch (e) {
       result.errors.push(`${r.home} - ${r.away}: ${e instanceof Error ? e.message : "xato"}`.slice(0, 160));
-      // 3 martagacha qayta uriniladi, keyin tashlab ketiladi.
-      const tries = await kvIncrEx(`auto:art:try:${r.key}`, 12 * 3600).catch(() => 9);
-      if (tries < 3) await kvDel(claimKey).catch(() => {});
     }
   }
 

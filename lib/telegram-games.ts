@@ -83,7 +83,7 @@ const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replac
 
 type TgResponse = { ok: boolean; description?: string };
 
-async function sendPhotoUpload(
+export async function sendPhotoUpload(
   chat_id: string,
   png: ArrayBuffer,
   caption: string,

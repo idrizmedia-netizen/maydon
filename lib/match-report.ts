@@ -21,8 +21,12 @@ export type MatchReport = {
   away: string;
   homeLogo: string | null;
   awayLogo: string | null;
+  homeColor: string | null; // jamoa rangi (kartochka foni uchun), masalan "#dc052d"
+  awayColor: string | null;
   homeScore: number;
   awayScore: number;
+  penHome: number | null; // penaltilar seriyasi hisobi (kubok o'yinlarida)
+  penAway: number | null;
   goals: Goal[];
   venue: string | null;
   attendance: number | null;
@@ -61,6 +65,8 @@ const num = (v: string | number | null | undefined): number | null => {
   const n = Number(v);
   return Number.isFinite(n) ? n : null;
 };
+
+const hex = (c: string | undefined): string | null => (c && /^#?[0-9a-f]{6}$/i.test(c) ? `#${c.replace(/^#/, "")}` : null);
 
 // "45'+2'" -> "45+2'", "23'" -> "23'"
 function minuteOf(d: EspnDetail): string {
@@ -121,8 +127,12 @@ export function reportsFromEvents(def: LeagueDef, events: EspnEvent[], maxAgeHou
       away,
       homeLogo: h?.team?.logo ?? null,
       awayLogo: a?.team?.logo ?? null,
+      homeColor: hex(h?.team?.color),
+      awayColor: hex(a?.team?.color),
       homeScore: hs,
       awayScore: as,
+      penHome: num(h?.shootoutScore),
+      penAway: num(a?.shootoutScore),
       goals: goalsOf(comp.details, h?.team?.id ?? h?.id, a?.team?.id ?? a?.id),
       venue: comp.venue?.fullName ?? null,
       attendance: comp.attendance && comp.attendance > 0 ? comp.attendance : null,
@@ -284,4 +294,93 @@ export function buildMatchArticle(r: MatchReport): ArticleDraft {
 
   const tags = Array.from(new Set([liga, home, away])).slice(0, 5);
   return { title, excerpt: excerpt.trim(), content: paras.join("\n\n"), tags };
+}
+
+/* ---------- Telegram natija xabari (INLINE uslubida: rasm + qisqa sarlavha + gollar) ---------- */
+
+const NAME_SUFFIX = new Set(["jr", "jr.", "junior", "júnior", "neto", "filho", "sr", "sr.", "ii", "iii"]);
+
+// "Kylian Mbappé" -> "Mbappé", "Vinícius Júnior" -> "Vinícius Júnior", "Trent Alexander-Arnold" -> "Alexander-Arnold"
+export function surname(full: string): string {
+  const w = full.trim().split(/\s+/);
+  if (w.length === 1) return w[0];
+  const last = w[w.length - 1];
+  if (NAME_SUFFIX.has(last.toLowerCase())) return w.length > 2 ? w.slice(-2).join(" ") : full;
+  // "Di Lorenzo", "van Dijk", "De Bruyne": old qo'shimchalar familiya bilan birga olinadi
+  const prev = w[w.length - 2].toLowerCase();
+  return ["di", "de", "da", "dos", "das", "van", "von", "der", "den", "el", "al", "le", "la", "bin", "ter", "ten"].includes(prev) ? `${w[w.length - 2]} ${last}` : last;
+}
+
+// "«Liverpul» gollarga boy bahsda g'alabaga erishdi" kabi qisqa sarlavha. Faqat hisobga asoslanadi.
+export function resultHeadline(r: MatchReport): string {
+  const home = shortTeamName(r.home);
+  const away = shortTeamName(r.away);
+  const hs = r.homeScore;
+  const as = r.awayScore;
+  const pens = r.penHome !== null && r.penAway !== null && r.penHome !== r.penAway;
+  if (hs === as) {
+    if (pens) {
+      const w = r.penHome! > r.penAway! ? home : away;
+      return `${q(w)} penaltilar seriyasidan so'ng g'alaba qozondi`;
+    }
+    return hs === 0 ? `${q(home)} va ${q(away)} gollarsiz durang o'ynadi` : `${q(home)} va ${q(away)} durang o'ynadi`;
+  }
+  const homeWon = hs > as;
+  const W = q(homeWon ? home : away);
+  const diff = Math.abs(hs - as);
+  let a = 0;
+  let b = 0;
+  let trailed = false;
+  for (const g of r.goals) {
+    if (g.side === "home") a++;
+    else b++;
+    if (homeWon ? a < b : b < a) trailed = true;
+  }
+  if (trailed) return `${W} ortda qolgandan so'ng g'alabaga erishdi`;
+  if (hs + as >= 5) return `${W} gollarga boy bahsda g'alabaga erishdi`;
+  if (diff >= 3) return `${W} ishonchli g'alabaga erishdi`;
+  if (diff === 1 && Math.max(hs, as) === 1) return `${W} minimal hisobda g'alaba qozondi`;
+  return `${W} g'alabaga erishdi`;
+}
+
+const escHtml = (t: string) => t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+
+// "MakKonnell 36', Munyos 40', 50' — Diakite 62'"
+function scorersLine(r: MatchReport): string {
+  const side = (s: "home" | "away") => {
+    const by = new Map<string, string[]>();
+    for (const g of r.goals.filter((x) => x.side === s)) {
+      const list = by.get(g.player) ?? [];
+      list.push(g.minute + (g.kind === "penalty" ? " (p)" : g.kind === "own" ? " (o'z)" : ""));
+      by.set(g.player, list);
+    }
+    return [...by.entries()].map(([name, mins]) => `${surname(name)} ${mins.join(", ")}`).join(", ");
+  };
+  const h = side("home");
+  const a = side("away");
+  return [h, a].filter(Boolean).join(" — ");
+}
+
+// Telegram izohi (HTML). `url` - batafsil maqola yoki liga sahifasi. Eng ko'pi bilan 1024 belgi.
+export function resultCaption(r: MatchReport, url: string): string {
+  const home = shortTeamName(r.home);
+  const away = shortTeamName(r.away);
+  const pens = r.penHome !== null && r.penAway !== null;
+  const lines: string[] = [`✅ <b>${escHtml(resultHeadline(r))}</b>`, ""];
+  lines.push(`🏆 ${escHtml(r.def.label)}${r.note ? ` | ${escHtml(r.note)}` : ""}`, "");
+  lines.push(`⚽️ ${escHtml(q(home))} ${r.homeScore}:${r.awayScore} ${escHtml(q(away))}${pens ? ` (pen. ${r.penHome}:${r.penAway})` : ""}`);
+  const sc = scorersLine(r);
+  if (sc) lines.push("", `🥅 Gollar: ${escHtml(sc.length > 420 ? sc.slice(0, 419).trimEnd() + "…" : sc)}`);
+  lines.push("", `🔗 ${escHtml(url)}`);
+  return lines.join("\n");
+}
+
+// Tarkiblar xabari izohi
+export function lineupCaption(def: LeagueDef, home: string, away: string, kickoff: string, formations: [string | null, string | null], url: string): string {
+  const h = shortTeamName(home);
+  const a = shortTeamName(away);
+  const lines = [`📋 <b>Asosiy tarkiblar</b>`, "", `🏆 ${escHtml(def.label)}`, `⚽️ ${escHtml(q(h))} — ${escHtml(q(a))}`, `⏰ O'yin boshlanishi: ${escHtml(kickoff)} (Toshkent vaqti)`];
+  if (formations[0] || formations[1]) lines.push(`🧩 Sxema: ${escHtml(formations[0] ?? "-")} | ${escHtml(formations[1] ?? "-")}`);
+  lines.push("", `🔗 ${escHtml(url)}`);
+  return lines.join("\n");
 }
