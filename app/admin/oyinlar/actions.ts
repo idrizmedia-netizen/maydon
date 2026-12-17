@@ -21,10 +21,11 @@ import {
 } from "@/lib/football-data";
 import { saveScorers, saveStandings, setLeagueLogo, upsertMatches } from "@/lib/league-store";
 import { upsertGames } from "@/lib/game-sync";
-import { fetchBoxingGamesAny, fetchLeagueGamesAny, fetchMmaGamesAny, fetchTennisGamesAny } from "@/lib/game-sources";
+import { fetchLeagueGamesAny } from "@/lib/game-sources";
 import { parseBulkGames } from "@/lib/bulk-games";
 import { ensureLeagueLogos, warmTeamLogos } from "@/lib/league-logos";
 import { kvSet } from "@/lib/kv";
+import { runMatchArticles, setAutoArticles } from "@/lib/auto-article";
 import { postGamesToTelegram, postLeagueTableToTelegram, type TgGamesResult } from "@/lib/telegram-games";
 
 async function requireAdmin() {
@@ -166,41 +167,6 @@ export async function syncLeagueTablesAction(leagueKey: LeagueKey, offset: numbe
   redirect(`/admin/oyinlar?${params.toString()}`);
 }
 
-export async function syncMmaAction(offset: number, _formData: FormData) {
-  await requireAdmin();
-  const date = dateTashkent(offset);
-  const result = await fetchMmaGamesAny(date);
-  const count = result.ok ? await syncCategory("mma", result.games, date) : 0;
-  revalidatePath("/admin/oyinlar");
-  revalidatePath("/oyinlar");
-  revalidatePath("/");
-  redirect(syncRedirectUrl("mma", result, count, offset));
-}
-
-export async function syncTennisAction(offset: number, _formData: FormData) {
-  await requireAdmin();
-  const date = dateTashkent(offset);
-  const result = await fetchTennisGamesAny(date);
-  const count = result.ok ? await syncCategory("tennis", result.games, date) : 0;
-  revalidatePath("/admin/oyinlar");
-  revalidatePath("/oyinlar");
-  revalidatePath("/");
-  redirect(syncRedirectUrl("tennis", result, count, offset));
-}
-
-export async function syncBoxingAction(offset: number, _formData: FormData) {
-  await requireAdmin();
-  const date = dateTashkent(offset);
-  const result = await fetchBoxingGamesAny(date);
-  const count = result.ok ? await syncCategory("boks", result.games, date) : 0;
-  revalidatePath("/admin/oyinlar");
-  revalidatePath("/oyinlar");
-  revalidatePath("/");
-  redirect(syncRedirectUrl("boks", result, count, offset));
-}
-
-export type { SyncFailReason };
-
 // Liga logotipini qo'lda qo'yish (https rasm manzili). Bo'sh qoldirilsa - o'chiriladi va avtomatik logotipga qaytadi.
 export async function setLeagueLogoAction(leagueKey: LeagueKey, formData: FormData) {
   await requireAdmin();
@@ -310,4 +276,25 @@ export async function syncLogosAction(tab: number, _formData: FormData) {
   if (leagues.missingLeagues.length) q.set("lgm", leagues.missingLeagues.join(", ").slice(0, 160));
   if (teams.teamsMissing.length) q.set("lgx", teams.teamsMissing.slice(0, 8).join(", ").slice(0, 160));
   redirect(`/admin/oyinlar?${q.toString()}`);
+}
+
+// Avto-maqolalar: darhol tekshirib, tugagan o'yinlar uchun maqola yaratish (kuniga limit va o'chirilgan holat e'tiborga olinmaydi).
+export async function runArticlesNowAction(tab: number, _formData: FormData) {
+  await requireAdmin();
+  const r = await runMatchArticles({ force: true, maxNew: 3 });
+  revalidateTag("kv");
+  revalidatePath("/admin/oyinlar");
+  const q = new URLSearchParams({ aa: r.created.length > 0 ? "ok" : r.errors.length > 0 ? "err" : "none", aan: String(r.created.length), aac: String(r.candidates) });
+  if (tab !== 0) q.set("kun", String(tab));
+  if (r.created.length) q.set("aat", r.created.map((c) => c.title).join(" | ").slice(0, 400));
+  if (r.skipped) q.set("aas", r.skipped);
+  if (r.errors.length) q.set("aae", r.errors.join(" | ").slice(0, 300));
+  redirect(`/admin/oyinlar?${q.toString()}`);
+}
+
+export async function toggleAutoArticlesAction(on: boolean, tab: number, _formData: FormData) {
+  await requireAdmin();
+  await setAutoArticles(on);
+  revalidatePath("/admin/oyinlar");
+  redirect(`/admin/oyinlar?aa=${on ? "on" : "off"}${tab !== 0 ? `&kun=${tab}` : ""}`);
 }

@@ -1,15 +1,19 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { categories } from "@/lib/config";
+
+// Saytda faqat futbol o'yinlari bor
+const gameCategories = categories.filter((c) => c.slug === "futbol");
 import { getGames, type Game } from "@/lib/games";
 import { dateTashkent, formatDate } from "@/lib/format";
-import { addBulkGamesAction, addGameAction, deleteGameAction, postGamesToTelegramAction, postLeagueTableToTelegramAction, postResultsToTelegramAction, syncBoxingAction, syncLeagueAction, syncLogosAction, setLeagueLogoAction, syncLeagueTablesAction, syncMmaAction, syncTennisAction, updateGameAction } from "./actions";
+import { addBulkGamesAction, addGameAction, deleteGameAction, postGamesToTelegramAction, postLeagueTableToTelegramAction, postResultsToTelegramAction, syncLeagueAction, syncLogosAction, runArticlesNowAction, toggleAutoArticlesAction, setLeagueLogoAction, syncLeagueTablesAction, updateGameAction } from "./actions";
 import { getTeamLogos } from "@/lib/team-logo";
 import { FOOTBALL_LEAGUES } from "@/lib/sports-api";
 import { kvMode } from "@/lib/kv";
 import { getAutoSyncStatus } from "@/lib/auto-sync";
 import { getLeagueLogos } from "@/lib/league-store";
 import LeagueBadge from "@/components/LeagueBadge";
+import { getLastArticleRun, isAutoArticlesOn } from "@/lib/auto-article";
 import { telegramConfigured, telegramHint } from "@/lib/telegram";
 import { channelLink } from "@/lib/telegram-games";
 import { gamesTitle, offsetOf } from "@/lib/games-image";
@@ -58,7 +62,7 @@ const LEAGUE_LABELS: Record<string, string> = {
 };
 
 type Props = {
-  searchParams: Promise<{ kun?: string; sync?: string; league?: string; logo?: string; count?: string; reason?: string; detail?: string; bulk?: string; skipped?: string; tg?: string; tgsent?: string; tgdays?: string; tgreason?: string; tgdetail?: string; tgkind?: string; tgnote?: string; tgsport?: string; lg?: string; lgn?: string; lgm?: string; lgt?: string; lgx?: string }>;
+  searchParams: Promise<{ kun?: string; sync?: string; league?: string; logo?: string; count?: string; reason?: string; detail?: string; bulk?: string; skipped?: string; tg?: string; tgsent?: string; tgdays?: string; tgreason?: string; tgdetail?: string; tgkind?: string; tgnote?: string; tgsport?: string; aa?: string; aan?: string; aac?: string; aat?: string; aas?: string; aae?: string; lg?: string; lgn?: string; lgm?: string; lgt?: string; lgx?: string }>;
 };
 
 export default async function GameCenterPage({ searchParams }: Props) {
@@ -79,34 +83,27 @@ export default async function GameCenterPage({ searchParams }: Props) {
     { name: "Futbol o'yinlari va hisob (football-data.org)", when: at(auto.fd), rule: "o'yin vaqtida har 3 daqiqada, aks holda 15 daqiqada" },
     { name: "Liga jadvallari", when: at(auto.st), rule: "har liga uchun 6 soatda" },
     { name: "Bombardirlar", when: at(auto.sc), rule: "har liga uchun 12 soatda" },
-    { name: "Superliga / Yevropa Ligasi jadvali (TheSportsDB)", when: at(auto.tt), rule: "har 6 soatda; ma'lumot sifati notekis bo'lishi mumkin" },
-    { name: "Superliga, Yevropa Ligasi, tennis, boks (TheSportsDB)", when: at(auto.tsdb), rule: "har 30 daqiqada" },
-    { name: "MMA (API-Sports)", when: at(auto.mma), rule: "har 6 soatda" },
+    { name: "Superliga, kuboklar, terma, yoshlar jadvali (ESPN, TheSportsDB)", when: at(auto.tt), rule: "har 6 soatda" },
+    { name: "Superliga, kuboklar, terma, yoshlar o'yinlari (ESPN, TheSportsDB)", when: at(auto.tsdb), rule: "har 30 daqiqada" },
   ];
   const sources = [
     {
       name: "football-data.org",
-      covers: "Premier Liga, La Liga, Seriya A, Bundesliga, Ligue 1, Chempionlar Ligasi",
+      covers: "Premier Liga, La Liga, Seriya A, Bundesliga, Ligue 1, Chempionlar Ligasi, Chempionship, Eredivisie, Primeira Liga, Brasileirao, Jahon va Yevropa chempionati",
       ok: Boolean(process.env.FOOTBALL_DATA_TOKEN),
       status: process.env.FOOTBALL_DATA_TOKEN ? "ulangan" : "FOOTBALL_DATA_TOKEN yo'q",
     },
     {
       name: "ESPN (kalitsiz)",
-      covers: "Superliga, Yevropa Ligasi, tennis (ATP/WTA), MMA (UFC). Avval site.web.api.espn.com sinaladi (Vercel'da ishlaydi), keyin eski manzil, keyin TheSportsDB",
+      covers: "Superliga, Yevropa va Konferensiya ligasi, AFC kuboklari, Millatlar ligasi, saralash, olimpiada, U-20, Turkiya, Saudiya, MLS; gollar (avto-maqola uchun). Avval site.web.api.espn.com sinaladi (Vercel'da ishlaydi), keyin eski manzil",
       ok: true,
       status: "kalit shart emas (3 ta variant ketma-ket sinaladi)",
     },
     {
       name: "TheSportsDB",
-      covers: "O'zbekiston Superligasi, boks (zaxira manba: Yevropa Ligasi va tennis)",
+      covers: "Zaxira manba: O'zbekiston Superligasi, Yevropa Ligasi; jamoa va liga logotiplari",
       ok: true,
       status: process.env.THESPORTSDB_KEY ? "shaxsiy kalit bilan" : "ochiq test kaliti (123) bilan",
-    },
-    {
-      name: "API-Sports (MMA)",
-      covers: "MMA janglari",
-      ok: Boolean(process.env.API_SPORTS_KEY),
-      status: process.env.API_SPORTS_KEY ? "ulangan" : "API_SPORTS_KEY yo'q",
     },
     {
       name: "Upstash Redis",
@@ -123,6 +120,8 @@ export default async function GameCenterPage({ searchParams }: Props) {
     .filter(([d]) => /^\d{4}-\d{2}-\d{2}$/.test(d ?? ""))
     .map(([date, games]) => ({ date, games: Number(games) || 0, title: gamesTitle(offsetOf(date), date, sp.tgkind === "natijalar" ? "natijalar" : "oyinlar", sp.tgsport ?? "all") }));
   const tgOk = telegramConfigured();
+  const aaOn = await isAutoArticlesOn().catch(() => true);
+  const aaLast = await getLastArticleRun();
   const tgLink = channelLink();
 
   return (
@@ -345,32 +344,62 @@ export default async function GameCenterPage({ searchParams }: Props) {
               </button>
             </form>
           ))}
-          <form action={syncMmaAction.bind(null, offset)}>
-            <button
-              type="submit"
-              className="rounded border border-line bg-bg px-3.5 py-2 text-sm font-semibold hover:bg-line"
-            >
-              🥋 MMA
-            </button>
-          </form>
-          <form action={syncBoxingAction.bind(null, offset)}>
-            <button
-              type="submit"
-              className="rounded border border-line bg-bg px-3.5 py-2 text-sm font-semibold hover:bg-line"
-            >
-              🥊 Boks
-            </button>
-          </form>
-          <form action={syncTennisAction.bind(null, offset)}>
-            <button
-              type="submit"
-              className="rounded border border-line bg-bg px-3.5 py-2 text-sm font-semibold hover:bg-line"
-            >
-              🎾 Tennis
-            </button>
-          </form>
         </div>
       </div>
+
+      {sp.aa === "ok" && (
+        <div className="mb-6 rounded border border-[#1B8A4B] bg-[#1B8A4B]/10 px-4 py-3 text-sm font-semibold text-[#1B8A4B]">
+          <p>{sp.aan} ta maqola yaratildi va saytga chiqarildi.</p>
+          {sp.aat && <p className="mt-1 font-normal">{sp.aat}</p>}
+          {sp.aae && <p className="mt-1 font-normal text-[#A16207]">Xatolar: {sp.aae}</p>}
+        </div>
+      )}
+      {sp.aa === "none" && (
+        <div className="mb-6 rounded border border-line bg-surface px-4 py-3 text-sm">
+          Yangi maqola yaratilmadi{sp.aas ? ` (${sp.aas})` : ""}. Tekshirilgan tugagan o'yinlar: {sp.aac ?? 0} ta. Hamma o'yin uchun maqola allaqachon bor yoki
+          gol urganlar ma'lumoti hali yangilanmagan bo'lishi mumkin.
+        </div>
+      )}
+      {sp.aa === "err" && (
+        <div className="mb-6 rounded border border-[#C93B3B] bg-[#C93B3B]/10 px-4 py-3 text-sm font-semibold text-[#C93B3B]">
+          Maqola yaratishda xatolik: {sp.aae ?? "noma'lum"}
+        </div>
+      )}
+      {(sp.aa === "on" || sp.aa === "off") && (
+        <div className="mb-6 rounded border border-line bg-surface px-4 py-3 text-sm font-semibold">
+          Avto-maqolalar {sp.aa === "on" ? "yoqildi" : "o'chirildi"}.
+        </div>
+      )}
+
+      <section className="mb-8 rounded border border-line bg-surface p-4">
+        <h2 className="mb-1 text-lg font-extrabold tracking-tight">Avto-maqolalar (o'yin tugagach)</h2>
+        <p className="mb-3 text-xs text-muted">
+          Futbol o'yini tugagach, sayt o'zi yangilik yozadi: sarlavha, hisob, kim va qaysi daqiqada gol urgani, muqova sifatida o'yin kartochkasi
+          (jamoa logolari, hisob, gol urganlar). Ma'lumot ESPN'dan olinadi, matnga faqat aniq ma'lumot yoziladi. Maqola saytga chiqadi
+          {tgOk ? " va Telegram kanalga ham yuboriladi" : " (Telegram sozlansa, kanalga ham yuboriladi)"}. Eng muhim musobaqalar birinchi navbatda; kuniga
+          12 tagacha.
+        </p>
+        <div className="flex flex-wrap items-center gap-3">
+          <span className={`rounded-full px-3 py-1 text-xs font-bold ${aaOn ? "bg-[#1B8A4B]/15 text-[#1B8A4B]" : "bg-[#C93B3B]/15 text-[#C93B3B]"}`}>
+            {aaOn ? "Yoqilgan" : "O'chirilgan"}
+          </span>
+          <form action={toggleAutoArticlesAction.bind(null, !aaOn, offset)}>
+            <button type="submit" className="rounded border border-line bg-bg px-3.5 py-2 text-sm font-semibold hover:bg-line">
+              {aaOn ? "O'chirish" : "Yoqish"}
+            </button>
+          </form>
+          <form action={runArticlesNowAction.bind(null, offset)}>
+            <button type="submit" className="rounded bg-ink px-3.5 py-2 text-sm font-bold text-bg">
+              📰 Hozir tekshirib, maqola yaratish
+            </button>
+          </form>
+          {aaLast && (
+            <span className="text-xs text-muted">
+              Oxirgi tekshiruv: {at(aaLast.at)} · {aaLast.created} ta maqola{aaLast.skipped ? ` · ${aaLast.skipped}` : ""}
+            </span>
+          )}
+        </div>
+      </section>
 
       <section className="mb-8 rounded border border-line bg-surface p-4">
         <h2 className="mb-1 text-lg font-extrabold tracking-tight">Telegram kanalga rasm yuborish</h2>
@@ -451,36 +480,6 @@ export default async function GameCenterPage({ searchParams }: Props) {
           ))}
         </div>
 
-        <h3 className="mb-2 mt-5 text-sm font-extrabold">4. Boshqa sport turlari (har biri alohida rasm)</h3>
-        <div className="space-y-2">
-          {categories
-            .filter((c) => c.slug !== "futbol")
-            .map((c) => (
-              <div key={c.slug} className="flex flex-wrap items-center gap-2">
-                <span className="w-20 text-sm font-semibold">{c.name}</span>
-                {[
-                  { kind: "oyinlar", offsets: [0], label: "Bugungi o'yinlar" },
-                  { kind: "oyinlar", offsets: [1], label: "Ertangi o'yinlar" },
-                  { kind: "natijalar", offsets: [-1], label: "Kechagi natijalar" },
-                  { kind: "natijalar", offsets: [0], label: "Bugungi natijalar" },
-                ].map((b) => (
-                  <form
-                    key={b.label}
-                    action={(b.kind === "oyinlar" ? postGamesToTelegramAction : postResultsToTelegramAction).bind(null, b.offsets, offset, c.slug)}
-                  >
-                    <button
-                      type="submit"
-                      disabled={!tgOk}
-                      className="rounded border border-line bg-bg px-3 py-1.5 text-sm font-semibold hover:bg-line disabled:cursor-not-allowed disabled:opacity-50"
-                    >
-                      ✈️ {b.label}
-                    </button>
-                  </form>
-                ))}
-              </div>
-            ))}
-        </div>
-
         <p className="mt-4 text-xs text-muted">
           Oldindan ko'rish (Telegram'ga yubormasdan):{" "}
           {[
@@ -488,10 +487,6 @@ export default async function GameCenterPage({ searchParams }: Props) {
             { href: "/api/admin/oyinlar-rasm?kun=1&sport=futbol", label: "ertangi o'yinlar" },
             { href: "/api/admin/oyinlar-rasm?tur=natijalar&kun=-1&sport=futbol", label: "kechagi natijalar" },
             { href: "/api/admin/oyinlar-rasm?tur=natijalar&kun=0&sport=futbol", label: "bugungi natijalar" },
-            ...["tennis", "mma", "boks"].flatMap((sp2) => [
-              { href: `/api/admin/oyinlar-rasm?kun=0&sport=${sp2}`, label: `${sp2} bugun` },
-              { href: `/api/admin/oyinlar-rasm?tur=natijalar&kun=-1&sport=${sp2}`, label: `${sp2} kecha` },
-            ]),
             ...tableLeagues().map((l) => ({ href: `/api/admin/oyinlar-rasm?tur=jadval&liga=${l.key}`, label: `${l.short} jadvali` })),
           ].map((l) => (
             <a
@@ -515,8 +510,8 @@ export default async function GameCenterPage({ searchParams }: Props) {
           <input type="hidden" name="date" value={date} />
           <div className="lg:col-span-1">
             <label className={labelCls}>Sport turi</label>
-            <select name="category" className={selectCls} defaultValue={categories[0]?.slug}>
-              {categories.map((c) => (
+            <select name="category" className={selectCls} defaultValue={gameCategories[0]?.slug}>
+              {gameCategories.map((c) => (
                 <option key={c.slug} value={c.slug}>
                   {c.name}
                 </option>
@@ -568,8 +563,8 @@ export default async function GameCenterPage({ searchParams }: Props) {
             <div className="grid gap-3 sm:grid-cols-2">
               <div>
                 <label className={labelCls}>Sport turi</label>
-                <select name="category" className={selectCls} defaultValue={categories[0]?.slug}>
-                  {categories.map((c) => (
+                <select name="category" className={selectCls} defaultValue={gameCategories[0]?.slug}>
+                  {gameCategories.map((c) => (
                     <option key={c.slug} value={c.slug}>
                       {c.name}
                     </option>
@@ -613,7 +608,7 @@ export default async function GameCenterPage({ searchParams }: Props) {
         </p>
       ) : (
         <div className="space-y-8">
-          {categories.map((cat) => {
+          {gameCategories.map((cat) => {
             const catGames = games.filter((g) => g.category === cat.slug);
             if (catGames.length === 0) return null;
 
