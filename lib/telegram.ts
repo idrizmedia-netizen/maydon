@@ -110,7 +110,7 @@ export function telegramHint(detail: string | undefined): string {
   const d = (detail ?? "").toLowerCase();
   if (!d) return "Sababi noma'lum. Token va kanal nomini tekshiring.";
   if (d.includes("next_public_site_url") || d.includes("wrong http url"))
-    return "Saytning manzili noto'g'ri. Vercel -> Settings -> Environment Variables'da NEXT_PUBLIC_SITE_URL ni https://sizning-saytingiz.vercel.app ko'rinishida kiriting va qayta deploy qiling.";
+    return "Saytning manzili noto'g'ri. Vercel -> Settings -> Environment Variables'da NEXT_PUBLIC_SITE_URL ni https://maydonnews.uz ko'rinishida kiriting va qayta deploy qiling.";
   if (d.includes("chat not found"))
     return "Kanal topilmadi. Ommaviy kanal bo'lsa @kanal_nomi, yopiq kanal bo'lsa -100 bilan boshlanadigan raqam kerak. Bot ham kanalga qo'shilgan bo'lishi shart.";
   if (d.includes("unauthorized") || d.trim() === "not found")

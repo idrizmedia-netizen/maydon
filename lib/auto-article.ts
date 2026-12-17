@@ -73,7 +73,7 @@ async function publishArticle(r: MatchReport, png: ArrayBuffer): Promise<{ slug:
     category: r.def.category,
     kind: "yangilik",
     excerpt: draft.excerpt,
-    author: "Maydon",
+    author: "Maydon News",
     image,
     featured: false,
     draft: false,

@@ -1,15 +1,22 @@
 // Saytning asosiy sozlamalari. Nomni, tavsifni va kategoriyalarni shu yerda o'zgartiring.
 
+// Asosiy domen. Vercel'dagi eski *.vercel.app manzili havolalarga tushib qolmasligi uchun u e'tiborga olinmaydi.
+const MAIN_URL = "https://maydonnews.uz";
+
+function siteUrl(): string {
+  let env = (process.env.NEXT_PUBLIC_SITE_URL ?? "").trim().replace(/^["']|["']$/g, "").replace(/\/+$/, "");
+  if (env && !/^https?:\/\//i.test(env)) env = `https://${env}`;
+  if (env && !/\.vercel\.app$/i.test(env)) return env;
+  return process.env.NODE_ENV === "production" ? MAIN_URL : "http://localhost:3000";
+}
+
 export const siteConfig = {
-  name: "Maydon",
+  name: "Maydon News",
   tagline: "Sport yangiliklari va tahlillar",
   description:
     "O'zbek tilida sport yangiliklari: futbol, boks, kurash, tennis, MMA va boshqa sport turlari bo'yicha maqolalar.",
-  // Sayt manzili: avval NEXT_PUBLIC_SITE_URL, bo'lmasa Vercel'ning o'z production domeni, oxirida lokal manzil.
-  url: (
-    process.env.NEXT_PUBLIC_SITE_URL ||
-    (process.env.VERCEL_PROJECT_PRODUCTION_URL ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}` : "http://localhost:3000")
-  ).replace(/\/$/, ""),
+  // Sayt manzili (Telegram, sitemap, RSS va ulashish havolalari shu yerdan olinadi).
+  url: siteUrl(),
   // Har birini to'ldiring - bo'sh qoldirilsa, ijtimoiy tarmoq tugmasi ko'rinmaydi.
   social: {
     telegram: "", // https://t.me/kanal_nomi

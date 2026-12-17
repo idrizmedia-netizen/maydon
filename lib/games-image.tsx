@@ -436,7 +436,7 @@ async function draw(input: RenderInput, withImages: boolean): Promise<ImageRespo
         <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", height: 64, flexShrink: 0 }}>
           {siteLogo ? (
             // eslint-disable-next-line @next/next/no-img-element
-            <img src={siteLogo} alt="" width={256} height={56} style={{ width: 256, height: 56 }} />
+            <img src={siteLogo} alt="" width={344} height={48} style={{ width: 344, height: 48 }} />
           ) : (
             <div style={{ display: "flex", fontFamily: "Oswald", fontWeight: 700, fontSize: 46, color: "#ffffff", letterSpacing: 2 }}>{siteConfig.name.toUpperCase()}</div>
           )}
