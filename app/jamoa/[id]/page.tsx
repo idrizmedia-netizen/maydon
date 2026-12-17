@@ -34,7 +34,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
     title: `${team.name}: o'yinlar, natijalar va yangiliklar`,
     description: `${team.name} jamoasining so'nggi natijalari, kelgusi o'yinlari, liga jadvalidagi o'rni va yangiliklari.`,
     alternates: { canonical: path },
-    openGraph: { type: "website", title: `${team.name} - Maydon`, url: path },
+    openGraph: { type: "website", title: `${team.name} - Maydon News`, url: path },
   };
 }
 
