@@ -8,7 +8,8 @@
 import { revalidatePath, revalidateTag } from "next/cache";
 import { dateTashkent } from "@/lib/format";
 import { fetchLeagueStandings, fetchRecentMatchesAllLeagues } from "@/lib/football-data";
-import { saveStandings, upsertMatches } from "@/lib/league-store";
+import { runMatchArticles } from "@/lib/auto-article";
+import { getStandings, saveStandings, upsertMatches } from "@/lib/league-store";
 import { FOOTBALL_LEAGUES } from "@/lib/sports-api";
 
 export const dynamic = "force-dynamic";
@@ -40,7 +41,11 @@ export async function GET(req: Request) {
     report["matches"] = `xato: ${recent.reason}`;
   }
 
-  for (const def of FOOTBALL_LEAGUES.filter((l) => l.footballDataCode)) {
+  // football-data: daqiqasiga 10 so'rov. Musobaqalar ko'paygani uchun har safar eng eskirgan 8 tasi yangilanadi,
+  // qolganini tashrifchi orqali ishlaydigan avto-yangilash (lib/auto-sync.ts) yangilab turadi.
+  const withCode = FOOTBALL_LEAGUES.filter((l) => l.footballDataCode);
+  const ages = await Promise.all(withCode.map(async (l) => ({ l, at: (await getStandings(l.key).catch(() => null))?.updatedAt ?? 0 })));
+  for (const { l: def } of ages.sort((a, b) => a.at - b.at).slice(0, 8)) {
     const st = await fetchLeagueStandings(def);
     if (st.ok) {
       await saveStandings(def.key, st.tables, st.emblem).catch(() => {});
@@ -49,6 +54,10 @@ export async function GET(req: Request) {
       report[`${def.key}:table`] = `xato: ${st.reason}`;
     }
   }
+
+  // Kechasi tugagan o'yinlar uchun avto-maqolalar (o'chirilgan bo'lsa, hech narsa qilmaydi)
+  const articles = await runMatchArticles({ maxNew: 4 }).catch(() => null);
+  if (articles) report["maqolalar"] = `${articles.created.length} ta yaratildi${articles.skipped ? ` (${articles.skipped})` : ""}`;
 
   revalidateTag("kv");
   revalidatePath("/oyinlar", "layout");
