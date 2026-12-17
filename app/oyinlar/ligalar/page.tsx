@@ -5,7 +5,7 @@ import MatchRow from "@/components/MatchRow";
 import { getGames } from "@/lib/games";
 import { getLeagueLogos } from "@/lib/league-store";
 import { todayTashkent } from "@/lib/format";
-import { FOOTBALL_LEAGUES, GAME_CENTER_ITEMS } from "@/lib/sports-api";
+import { FOOTBALL_LEAGUES, GAME_CENTER_ITEMS, LEAGUE_GROUPS } from "@/lib/sports-api";
 import { scheduleAutoSync } from "@/lib/auto-sync";
 
 export const metadata: Metadata = {
@@ -21,7 +21,6 @@ export default async function LeaguesPage() {
   const todayGames = await getGames(todayTashkent()).catch(() => []);
   const logos = await getLeagueLogos().catch(() => ({} as Record<string, string>));
 
-  const footballLabels = new Set(FOOTBALL_LEAGUES.map((l) => l.label));
   const rows = GAME_CENTER_ITEMS.map((item) => {
     const def = FOOTBALL_LEAGUES.find((l) => l.label === item.label);
     const games = todayGames.filter((g) => g.league === item.filter || g.category === item.filter);
@@ -34,8 +33,6 @@ export default async function LeaguesPage() {
       live: games.filter((g) => g.status === "jonli").length,
     };
   });
-  const football = rows.filter((r) => footballLabels.has(r.label));
-  const other = rows.filter((r) => !footballLabels.has(r.label));
   const liveGames = todayGames.filter((g) => g.status === "jonli");
 
   function LeagueCard({ row }: { row: (typeof rows)[number] }) {
@@ -110,27 +107,22 @@ export default async function LeaguesPage() {
         </section>
       )}
 
-      <section aria-labelledby="futbol-ligalari" className="mb-10">
-        <h2 id="futbol-ligalari" className="mb-3 text-sm font-extrabold uppercase tracking-wide text-muted">
-          Futbol
-        </h2>
-        <div className="grid gap-3 md:grid-cols-2">
-          {football.map((row) => (
-            <LeagueCard key={row.filter} row={row} />
-          ))}
-        </div>
-      </section>
-
-      <section aria-labelledby="boshqa-sport">
-        <h2 id="boshqa-sport" className="mb-3 text-sm font-extrabold uppercase tracking-wide text-muted">
-          Boshqa sport turlari
-        </h2>
-        <div className="grid gap-3 md:grid-cols-2">
-          {other.map((row) => (
-            <LeagueCard key={row.filter} row={row} />
-          ))}
-        </div>
-      </section>
+      {LEAGUE_GROUPS.map((g) => {
+        const list = rows.filter((r) => r.group === g.key);
+        if (list.length === 0) return null;
+        return (
+          <section key={g.key} aria-labelledby={`guruh-${g.key}`} className="mb-10 last:mb-0">
+            <h2 id={`guruh-${g.key}`} className="mb-3 text-sm font-extrabold uppercase tracking-wide text-muted">
+              {g.label}
+            </h2>
+            <div className="grid gap-3 md:grid-cols-2">
+              {list.map((row) => (
+                <LeagueCard key={row.filter} row={row} />
+              ))}
+            </div>
+          </section>
+        );
+      })}
     </div>
   );
 }
