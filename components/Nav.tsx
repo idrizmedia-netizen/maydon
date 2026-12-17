@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { categories } from "@/lib/config";
+import { visibleCategories } from "@/lib/config";
 
 export default function Nav() {
   const pathname = usePathname();
@@ -11,7 +11,7 @@ export default function Nav() {
     { href: "/", label: "Bosh sahifa", color: "var(--ink)", active: pathname === "/" },
     { href: "/oyinlar", label: "O'yinlar", color: "var(--ink)", active: pathname === "/oyinlar" || pathname.startsWith("/oyinlar/") || pathname.startsWith("/jamoa/") },
     { href: "/bashorat", label: "Bashorat", color: "var(--hl)", active: pathname.startsWith("/bashorat") },
-    ...categories.map((c) => ({
+    ...visibleCategories.map((c) => ({
       href: `/kategoriya/${c.slug}`,
       label: c.name,
       color: c.color,

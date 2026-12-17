@@ -1,6 +1,6 @@
 import type { ReactElement } from "react";
 import Link from "next/link";
-import { categories, siteConfig } from "@/lib/config";
+import { siteConfig, visibleCategories } from "@/lib/config";
 
 const SOCIAL_ICONS: Record<string, ReactElement> = {
   telegram: (
@@ -71,7 +71,7 @@ export default function Footer() {
         <nav aria-label="Kategoriyalar (pastki)">
           <p className="font-display text-sm font-bold uppercase tracking-wider text-muted">Kategoriyalar</p>
           <ul className="mt-2 grid grid-cols-2 gap-x-4 gap-y-1.5 text-sm">
-            {categories.map((c) => (
+            {visibleCategories.map((c) => (
               <li key={c.slug}>
                 <Link href={`/kategoriya/${c.slug}`} className="hover:underline">
                   {c.name}
