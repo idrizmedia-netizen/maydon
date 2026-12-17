@@ -205,16 +205,30 @@ Admin -> O'yinlar markazi -> **«Telegram kanalga rasm yuborish»**. Uch xil ras
 3. **Liga jadvali**: Premier Liga, La Liga, Seriya A, Bundesliga, Ligue 1, Superliga, Yevropa Ligasi. Jadval, oxirgi tur natijalari,
    eng yaxshi to'purarlar va assistentlar (to'purar/assist faqat football-data ligalari uchun).
 
-4. **Boshqa sport turlari** (tennis, MMA, boks, kurash): har biri ALOHIDA rasm (bugungi o'yinlar, ertangi o'yinlar, kechagi/bugungi natijalar).
-
-Kunlik cron (`/api/cron/telegram-oyinlar`, Toshkent 08:00) har kuni futbol, tennis, MMA va boksning bugungi o'yinlarini va kechagi natijalarini
-alohida rasm qilib yuboradi (o'yini yo'q tur o'tkazib yuboriladi). Sozlash: `TELEGRAM_AUTO` ("oyinlar,natijalar" | "oyinlar" | "off") va `TELEGRAM_AUTO_SPORTS`.
+Kunlik cron (`/api/cron/telegram-oyinlar`, Toshkent 08:00) har kuni futbolning bugungi o'yinlarini va kechagi natijalarini rasm qilib yuboradi
+(o'yini yo'q bo'lsa, o'tkazib yuboriladi). Sozlash: `TELEGRAM_AUTO` ("oyinlar,natijalar" | "oyinlar" | "off").
 
 Rasmda sayt logotipi, jamoa va liga logolari, pastda sayt va kanal manzili bor; izohda sarlavha («Bugungi o'yinlar»), sayt va kanal linklari.
 Yuborishdan oldin ma'lumotlar manbalardan yangilanadi. O'yini yo'q kun yuborilmaydi; 10 tadan ko'p o'yin bo'lsa bir necha rasmga bo'linadi.
 Oldindan ko'rish: `/api/admin/oyinlar-rasm?kun=0`, `?tur=natijalar&kun=-1`, `?tur=jadval&liga=la-liga`.
 Kod: `lib/telegram-games.ts`, `lib/games-image.tsx`, `lib/standings-image.tsx`.
 Kerak: `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHANNEL_ID` (yopiq kanal bo'lsa `TELEGRAM_CHANNEL_LINK` ham).
+
+### Faqat futbol
+
+Sayt futbolga ixtisoslashgan: tennis, MMA, boks, kurash va boshqa sport turlari olib tashlangan (eski bo'limlar yashirilgan, eski maqolalar buzilmaydi).
+Maqola bo'limlari: Futbol, O'zbekiston, Chempionatlar, Terma jamoalar, Yoshlar. 25 ta musobaqa (`lib/sports-api.ts`, `FOOTBALL_LEAGUES`):
+top-5 liga, Yevropa kuboklari (CL, EL, Konferensiya), Superliga, AFC kuboklari, Jahon va Yevropa chempionati, Millatlar ligasi, saralash,
+olimpiada futboli, U-20 jahon chempionati, Chempionship, Eredivisie, Primeira Liga, Turkiya, Saudiya, MLS, Braziliya.
+Yangi musobaqa qo'shish: `FOOTBALL_LEAGUES` ga bitta qator (ESPN kodi `espnSlug` yoki football-data kodi `footballDataCode`) va `LeagueKey` ga nomi.
+
+### Avto-maqolalar
+
+Futbol o'yini tugagach sayt o'zi maqola yozadi (`lib/auto-article.ts`): sarlavha, hisob, kim va qaysi daqiqada gol urgani (ESPN ma'lumoti,
+matnga faqat aniq ma'lumot yoziladi), muqova sifatida o'yin kartochkasi (`lib/match-image.tsx`: logolar, hisob, gol urganlar). Maqola saytga
+chiqadi va Telegram kanalga yuboriladi. Bir o'yin uchun bir maqola; kuniga 12 tagacha (`AUTO_ARTICLES_MAX_DAY`), muhim musobaqalar birinchi.
+Admin -> O'yinlar markazi -> «Avto-maqolalar»: yoqish/o'chirish va «Hozir tekshirib, maqola yaratish». Ishga tushadi: tashrifchi sahifa
+ochganda (15 daqiqada bir marta) va kunlik cron'larda. O'chirish: `AUTO_ARTICLES=off`; Telegram'siz: `AUTO_ARTICLES_TELEGRAM=off`.
 
 ### Logotiplar
 
