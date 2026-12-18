@@ -40,6 +40,9 @@ export default async function AdminLayout({ children }: { children: React.ReactN
               <Link href="/admin/statistika" className="hover:underline underline-offset-4">
                 Statistika
               </Link>
+              <Link href="/admin/parol" className="hover:underline underline-offset-4">
+                Parolni tiklash
+              </Link>
               <Link href="/admin/migratsiya" className="hover:underline underline-offset-4">
                 Ma'lumotlarni yangilash
               </Link>
