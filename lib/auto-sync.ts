@@ -11,6 +11,7 @@
 //   ESPN/TheSportsDB jadvallari (Superliga, kuboklar, yoshlar...) har 6 soatda
 //   ESPN/TheSportsDB   Superliga, kuboklar, terma, yoshlar, olimpiada...  har 30 daqiqada
 //   avto-maqolalar (tugagan o'yinlar)    har 15 daqiqada (lib/auto-article.ts)
+//   kun natijalari (Telegram, bitta xabar) va tur maqolalari  har 5-10 daqiqada tekshiriladi (lib/daily-digest.ts, lib/round-report.ts)
 //   liga logotiplari (Superliga...)       logotipi yo'q bo'lsa, har 3 soatda bir marta qidiriladi
 //
 // Tashrifchi kam bo'lgan paytlarda kunlik cron (/api/cron/ligalar) ham yangilab turadi.
@@ -27,6 +28,8 @@ import { runLineups } from "./auto-lineups";
 import { fetchEspnStandings } from "./espn";
 import { getLeagueLogos, getTsdbLeagueMeta, saveScorers, saveStandings, upsertMatches, type LeagueMatch } from "./league-store";
 import { runMatchArticles } from "./auto-article";
+import { runDailyDigest } from "./daily-digest";
+import { runRoundReports } from "./round-report";
 import { ensureLeagueLogos } from "./league-logos";
 import { FOOTBALL_LEAGUES, type FetchedGame } from "./sports-api";
 
@@ -205,6 +208,18 @@ export async function syncMatchArticles(): Promise<boolean> {
   return r.created.length > 0 || r.posted > 0;
 }
 
+// Kun natijalari (Telegram): kunning muhim o'yinlari tugagach, BITTA rasm-xabar. 5 daqiqada bir tekshiriladi, kunga bir marta yuboriladi.
+export async function syncDailyDigest(): Promise<boolean> {
+  if (!(await lock("digest", 5 * 60))) return false;
+  return (await runDailyDigest()).posted > 0;
+}
+
+// Tur yakunlanganda alohida maqola. 10 daqiqada bir tekshiriladi.
+export async function syncRoundReports(): Promise<boolean> {
+  if (!(await lock("rounds", 10 * 60))) return false;
+  return (await runRoundReports({ maxNew: 2 })).created.length > 0;
+}
+
 // O'yin boshlanishidan oldin asosiy tarkiblar (Telegram). 3 daqiqada bir marta.
 export async function syncLineups(): Promise<boolean> {
   if (!(await lock("lineups", 3 * 60))) return false;
@@ -248,7 +263,7 @@ export async function runAutoSync(): Promise<void> {
   await Promise.allSettled([syncFootballData(), syncOpenSports()]);
   await Promise.allSettled([syncStandings(), syncScorers(), syncTsdbTables(), syncLogos()]);
   // O'yinlar yangilangandan keyin: tugaganlar uchun maqola
-  await Promise.allSettled([syncLineups(), syncMatchArticles(), syncBackfill(), syncPurgeOldSports()]);
+  await Promise.allSettled([syncLineups(), syncMatchArticles(), syncDailyDigest(), syncRoundReports(), syncBackfill(), syncPurgeOldSports()]);
 }
 
 // Sahifa ichidan chaqiriladi: javob yuborilgandan keyin yangilashni ishga tushiradi.

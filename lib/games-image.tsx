@@ -95,7 +95,7 @@ function leagueMeta(title: string, category: string, leagueLogos: Record<string,
 }
 
 // O'yinlarni vaqt bo'yicha tartiblab, liga/turnir bo'yicha guruhlaydi va rasmlarga bo'ladi.
-export function buildParts(games: Game[], leagueLogos: Record<string, string> = {}): ImagePart[] {
+export function buildParts(games: Game[], leagueLogos: Record<string, string> = {}, perImage = GAMES_PER_IMAGE): ImagePart[] {
   const sorted = [...games].sort((a, b) => (a.time || "99:99").localeCompare(b.time || "99:99"));
   const groups = new Map<string, Game[]>();
   for (const g of sorted) {
@@ -119,7 +119,7 @@ export function buildParts(games: Game[], leagueLogos: Record<string, string> = 
     const meta = leagueMeta(title, list[0].category, leagueLogos);
     let group: ImageGroup | null = null;
     for (const g of list) {
-      if (cur.games >= GAMES_PER_IMAGE) {
+      if (cur.games >= perImage) {
         parts.push(cur);
         cur = { groups: [], games: 0, leagues: 0 };
         group = null;
@@ -176,13 +176,12 @@ export async function prefetchImages(urls: string[]): Promise<ImagesMap> {
 
 export type PreparedGames = { parts: ImagePart[]; images: ImagesMap };
 
-// Kun o'yinlarini bazadan olib, logotiplarni topadi va yuklab, rasmga tayyorlaydi.
-export async function prepareGamesImages(date: string, kind: ImageKind = "oyinlar", sport = "all"): Promise<PreparedGames> {
-  const all = (await getGames(date)).filter((g) => sport === "all" || g.category === sport);
+// Tayyor o'yinlar ro'yxatidan (masalan, kun natijalaridan saralangan) rasm qismlarini va logotiplarni tayyorlaydi.
+export async function prepareImagesFor(inputGames: Game[], kind: ImageKind = "oyinlar", perImage = GAMES_PER_IMAGE): Promise<PreparedGames> {
   // Natijalar rasmida faqat tugagan o'yinlar (hisobi bor) bo'ladi.
-  const games = await withTeamLogos(kind === "natijalar" ? all.filter((g) => g.status === "tugadi" && g.score1 !== null && g.score2 !== null) : all);
+  const games = await withTeamLogos(kind === "natijalar" ? inputGames.filter((g) => g.status === "tugadi" && g.score1 !== null && g.score2 !== null) : inputGames);
   const leagueLogos = await getLeagueLogos().catch(() => ({} as Record<string, string>));
-  const parts = buildParts(games, leagueLogos);
+  const parts = buildParts(games, leagueLogos, perImage);
   const urls: string[] = [];
   for (const p of parts)
     for (const gr of p.groups) {
@@ -190,6 +189,12 @@ export async function prepareGamesImages(date: string, kind: ImageKind = "oyinla
       for (const g of gr.games) urls.push(g.logo1 ?? "", g.logo2 ?? "");
     }
   return { parts, images: await prefetchImages(urls) };
+}
+
+// Kun o'yinlarini bazadan olib, logotiplarni topadi va yuklab, rasmga tayyorlaydi.
+export async function prepareGamesImages(date: string, kind: ImageKind = "oyinlar", sport = "all"): Promise<PreparedGames> {
+  const all = (await getGames(date)).filter((g) => sport === "all" || g.category === sport);
+  return prepareImagesFor(all, kind);
 }
 
 let logoCache: string | null | undefined;
@@ -393,6 +398,7 @@ export type RenderInput = {
   channelLink: string; // masalan "https://t.me/maydon_uz" yoki ""
   images?: ImagesMap;
   kind?: ImageKind;
+  subtitle?: string; // "N ta o'yin · M ta musobaqa" o'rniga o'zingizning matningiz
 };
 
 function heightOf(part: ImagePart | null): number {
@@ -461,7 +467,7 @@ async function draw(input: RenderInput, withImages: boolean): Promise<ImageRespo
         </div>
         <div style={{ display: "flex", alignItems: "center", flexShrink: 0, marginTop: 14, height: 36 }}>
           <div style={{ display: "flex", width: 90, height: 6, borderRadius: 3, background: `linear-gradient(90deg, ${GREEN}, #f5c518)` }} />
-          <div style={{ display: "flex", marginLeft: 18, fontFamily: "Inter", fontWeight: 500, fontSize: 27, color: "rgba(255,255,255,0.68)" }}>{parts.join("  ·  ")}</div>
+          <div style={{ display: "flex", marginLeft: 18, fontFamily: "Inter", fontWeight: 500, fontSize: 27, color: "rgba(255,255,255,0.68)" }}>{input.subtitle ?? parts.join("  ·  ")}</div>
         </div>
         <div style={{ display: "flex", height: 20, flexShrink: 0 }} />
 

@@ -79,16 +79,23 @@ export type LeagueKey =
   | "super-lig"
   | "saudi-pro-league"
   | "mls"
-  | "brasileirao";
+  | "brasileirao"
+  | "copa-del-rey"
+  | "fa-cup"
+  | "efl-cup"
+  | "dfb-pokal"
+  | "coppa-italia"
+  | "coupe-de-france";
 
 // football-data.org (jadval, to'purarlar bilan) | TheSportsDB | faqat ESPN (o'yinlar, natijalar, jadval)
 export type LeagueSource = "football-data" | "thesportsdb" | "espn";
 
 // Sayt bo'limlari (ligalar sahifasi va yon panel shu guruhlar bilan ko'rsatiladi)
-export type LeagueGroup = "top" | "kuboklar" | "uzbekiston" | "terma" | "yoshlar" | "boshqa";
+export type LeagueGroup = "top" | "kuboklar" | "milliy-kuboklar" | "uzbekiston" | "terma" | "yoshlar" | "boshqa";
 export const LEAGUE_GROUPS: { key: LeagueGroup; label: string }[] = [
   { key: "top", label: "Top-5 chempionat" },
   { key: "kuboklar", label: "Yevropa kuboklari" },
+  { key: "milliy-kuboklar", label: "Milliy kuboklar (Ispaniya, Angliya, Germaniya...)" },
   { key: "uzbekiston", label: "O'zbekiston va Osiyo" },
   { key: "terma", label: "Terma jamoalar va jahon turnirlari" },
   { key: "yoshlar", label: "Yoshlar va olimpiada" },
@@ -139,6 +146,13 @@ export const FOOTBALL_LEAGUES: LeagueDef[] = [
   { key: "saudi-pro-league", label: "Saudiya Arabistoni - Pro Liga", source: "espn", short: "SPL", color: "#0B7A3E", sub: "Saudiya Arabistoni", espnSlug: "ksa.1", group: "boshqa", category: "chempionatlar", aliases: ["saudiya pro ligasi","saudi pro league"] },
   { key: "mls", label: "AQSh - MLS", source: "espn", short: "MLS", color: "#1D2A57", sub: "AQSh", espnSlug: "usa.1", group: "boshqa", category: "chempionatlar", aliases: ["mls","major league soccer"] },
   { key: "brasileirao", label: "Braziliya - Brasileirao", source: "football-data", short: "BRA", color: "#2E8B2E", sub: "Braziliya", footballDataCode: "BSA", espnSlug: "bra.1", group: "boshqa", category: "chempionatlar", aliases: ["brasileirao","braziliya chempionati"] },
+  // Milliy kuboklar (ESPN): natijalar, jadval (guruh/bosqich) va avto-maqolalar. Jamoa reytingi ularning chempionatdagi o'rniga qarab olinadi (lib/team-rating.ts).
+  { key: "copa-del-rey", label: "Ispaniya - Qirol kubogi", source: "espn", short: "CDR", color: "#B5121B", sub: "Ispaniya", espnSlug: "esp.copa_del_rey", group: "milliy-kuboklar", category: "chempionatlar", aliases: ["qirol kubogi","ispaniya kubogi","copa del rey"] },
+  { key: "fa-cup", label: "Angliya - FA kubogi", source: "espn", short: "FAC", color: "#D71920", sub: "Angliya", espnSlug: "eng.fa", group: "milliy-kuboklar", category: "chempionatlar", aliases: ["fa kubogi","angliya kubogi","fa cup"] },
+  { key: "efl-cup", label: "Angliya - Liga kubogi", source: "espn", short: "EFL", color: "#00205B", sub: "Angliya", espnSlug: "eng.league_cup", group: "milliy-kuboklar", category: "chempionatlar", aliases: ["liga kubogi","efl kubogi","carabao cup","efl cup"] },
+  { key: "dfb-pokal", label: "Germaniya - DFB kubogi", source: "espn", short: "DFB", color: "#B3141D", sub: "Germaniya", espnSlug: "ger.dfb_pokal", group: "milliy-kuboklar", category: "chempionatlar", aliases: ["dfb kubogi","germaniya kubogi","dfb pokal"] },
+  { key: "coppa-italia", label: "Italiya - Kubok", source: "espn", short: "CIT", color: "#1A6FB5", sub: "Italiya", espnSlug: "ita.coppa_italia", group: "milliy-kuboklar", category: "chempionatlar", aliases: ["italiya kubogi","coppa italia"] },
+  { key: "coupe-de-france", label: "Fransiya - Kubok", source: "espn", short: "CDF", color: "#1F4E9C", sub: "Fransiya", espnSlug: "fra.coupe_de_france", group: "milliy-kuboklar", category: "chempionatlar", aliases: ["fransiya kubogi","coupe de france"] },
 ];
 
 // O'yinlar markazidagi yon panel va "Ligalar" sahifasi uchun ro'yxat (faqat futbol musobaqalari).

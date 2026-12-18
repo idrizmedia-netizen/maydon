@@ -287,8 +287,9 @@ type SummaryJson = {
   }[];
 };
 
-// O'yin tarkiblari (odatda o'yindan ~1 soat oldin e'lon qilinadi). Ikkala jamoada ham kamida 11 ta asosiy futbolchi bo'lsagina qaytaradi.
-export async function fetchEspnLineups(slug: string, eventId: string): Promise<{ ok: true; lineups: TeamLineup[] } | Fail> {
+// O'yin tarkiblari (odatda o'yindan ~1 soat oldin e'lon qilinadi). Har tomon uchun kamida 11 ta asosiy futbolchi bo'lsagina qaytariladi.
+// Bir jamoaning tarkibi e'lon qilingan, ikkinchisiniki hali yo'q bo'lishi mumkin: shuning uchun har tomon alohida (null bo'lishi mumkin).
+export async function fetchEspnLineupsPartial(slug: string, eventId: string): Promise<{ ok: true; home: TeamLineup | null; away: TeamLineup | null } | Fail> {
   const r = await espnGet<SummaryJson>(`soccer/${slug}/summary?event=${encodeURIComponent(eventId)}`);
   if (!r.ok) return r;
   const out: TeamLineup[] = [];
@@ -312,8 +313,16 @@ export async function fetchEspnLineups(slug: string, eventId: string): Promise<{
       })),
     });
   }
-  const home = out.find((l) => l.side === "home");
-  const away = out.find((l) => l.side === "away");
-  if (!home || !away) return { ok: false, reason: "not_found" };
-  return { ok: true, lineups: [home, away] };
+  const home = out.find((l) => l.side === "home") ?? null;
+  const away = out.find((l) => l.side === "away") ?? null;
+  if (!home && !away) return { ok: false, reason: "not_found" };
+  return { ok: true, home, away };
+}
+
+// Ikkala jamoaning tarkibi ham e'lon qilingan bo'lsagina qaytaradi.
+export async function fetchEspnLineups(slug: string, eventId: string): Promise<{ ok: true; lineups: TeamLineup[] } | Fail> {
+  const r = await fetchEspnLineupsPartial(slug, eventId);
+  if (!r.ok) return r;
+  if (!r.home || !r.away) return { ok: false, reason: "not_found" };
+  return { ok: true, lineups: [r.home, r.away] };
 }

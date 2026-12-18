@@ -1,5 +1,7 @@
-// O'yin tugagach avtomatik: (1) saytga maqola (muqova rasmi bilan), (2) Telegram kanalga INLINE uslubidagi natija xabari
-// (o'yin kartochkasi rasmi + qisqa sarlavha + gol urganlar + havola).
+// O'yin tugagach avtomatik saytga maqola (muqova rasmi bilan) yoziladi. Maqola yozishdan oldin jamoalar reytingi, jadvaldagi o'rni,
+// formasi va oldingi uchrashuv tekshiriladi (lib/team-rating.ts), shuning uchun matn uzun va tahliliy bo'ladi.
+// Telegram'ga har o'yin uchun alohida xabar YUBORILMAYDI: kun natijalari bitta rasm-xabar qilib yuboriladi (lib/daily-digest.ts).
+// Eski usulni (har o'yinga alohida natija xabari) qaytarish uchun: AUTO_RESULTS_EACH=on.
 //
 // Maqola Telegram'ga yuborilmaydi: kanalga natija xabari boradi, maqolalar esa (qo'lda yozilganlar) boshqa mavzularda.
 // Natija xabarining tugmasi shu o'yin maqolasiga olib boradi.
@@ -24,6 +26,7 @@ import { getLeagueLogos } from "./league-store";
 import { sendPhotoUpload, channelLink } from "./telegram-games";
 import { prepareMatchImage, renderMatchPng } from "./match-image";
 import { buildMatchArticle, reportsFromEvents, resultCaption, type MatchReport } from "./match-report";
+import { buildMatchContext, matchImportance, rateTeam } from "./team-rating";
 import { siteConfig } from "./config";
 import { FOOTBALL_LEAGUES } from "./sports-api";
 import { cleanChannelId, postArticleToTelegram, telegramConfigured } from "./telegram";
@@ -58,14 +61,16 @@ const resDayKey = (date: string) => `auto:res:n:${date}`;
 const RESULT_MAX_AGE_H = 6;
 
 // Rasmni bazaga saqlaydi (maqola rasmlari bilan bir xil usul) va manzilini qaytaradi.
-async function storeImage(png: ArrayBuffer): Promise<string> {
+export async function storeImage(png: ArrayBuffer): Promise<string> {
   const id = crypto.randomUUID().replace(/-/g, "").slice(0, 16);
   await kvSet(`img:${id}`, JSON.stringify({ type: "png", data: Buffer.from(png).toString("base64") }));
   return `/api/img/${id}`;
 }
 
 async function publishArticle(r: MatchReport, png: ArrayBuffer): Promise<{ slug: string; title: string; telegram: boolean }> {
-  const draft = buildMatchArticle(r);
+  // Maqoladan oldin jamoalar reytingi va kontekstni yig'amiz; xato bo'lsa, oddiy (qisqaroq) maqola yoziladi.
+  const ctx = await buildMatchContext(r.def, r.home, r.away, r.date).catch(() => undefined);
+  const draft = buildMatchArticle(r, ctx);
   const image = await storeImage(png);
   const slug = await saveArticle({
     title: draft.title,
@@ -109,7 +114,8 @@ export async function runMatchArticles(opts: { maxNew?: number; force?: boolean 
 
   // Qo'lda ishga tushirilganda (force) maqola yoqilmagan bo'lsa ham yaratiladi; Telegram esa faqat yoqilgan bo'lsa yuboriladi.
   const articlesOn = opts.force || (await isOn("articles"));
-  const resultsOn = (await isOn("results")) && telegramConfigured();
+  // Har o'yinga alohida Telegram natijasi faqat AUTO_RESULTS_EACH=on bo'lsa; aks holda kun natijalari bitta xabar bo'lib ketadi.
+  const resultsOn = process.env.AUTO_RESULTS_EACH?.toLowerCase() === "on" && (await isOn("results")) && telegramConfigured();
   if (!articlesOn && !resultsOn) return finish({ ...result, skipped: "avto-maqolalar va Telegram natijalari o'chirilgan" });
 
   const today = dateTashkent(0);
@@ -141,9 +147,13 @@ export async function runMatchArticles(opts: { maxNew?: number; force?: boolean 
       if (day && day.ok) reports.push(...reportsFromEvents(def, day.day.events));
     });
   }
-  // Ahamiyat tartibi (ligalar ro'yxati tartibi), keyin eng yangi o'yin birinchi.
-  const rank = (r: MatchReport) => FOOTBALL_LEAGUES.findIndex((l) => l.key === r.def.key);
-  reports.sort((a, b) => rank(a) - rank(b) || b.kickoffMs - a.kickoffMs);
+  // Ahamiyat tartibi: musobaqa darajasi va jamoalar reytingi (yuqori reytingli jamoalar o'yini birinchi), keyin eng yangi o'yin.
+  const importance = new Map<string, number>();
+  for (const r of reports) {
+    const [rh, ra] = await Promise.all([rateTeam(r.home, r.def), rateTeam(r.away, r.def)]);
+    importance.set(r.key, matchImportance(r.def, rh, ra));
+  }
+  reports.sort((a, b) => (importance.get(b.key) ?? 0) - (importance.get(a.key) ?? 0) || b.kickoffMs - a.kickoffMs);
   result.candidates = reports.length;
 
   const leagueLogos = await getLeagueLogos().catch(() => ({} as Record<string, string>));

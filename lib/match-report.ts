@@ -8,6 +8,8 @@ import { siteConfig } from "./config";
 import { formatDate } from "./format";
 import type { EspnCompetitor, EspnDetail, EspnEvent } from "./espn";
 import { tashkentDate, type LeagueDef } from "./sports-api";
+import { analysisParagraphs } from "./match-analysis";
+import type { MatchContext } from "./team-rating";
 import { shortTeamName } from "./team-name";
 
 export type Goal = { minute: string; player: string; side: "home" | "away"; kind: "goal" | "penalty" | "own" };
@@ -169,7 +171,8 @@ function tallies(r: MatchReport): Tally[] {
   return [...map.values()];
 }
 
-export function buildMatchArticle(r: MatchReport): ArticleDraft {
+// `ctx` (jamoalar reytingi, jadval, oldingi uchrashuv) berilsa, maqola uzunroq va tahliliy bo'ladi.
+export function buildMatchArticle(r: MatchReport, ctx?: MatchContext): ArticleDraft {
   const home = shortTeamName(r.home);
   const away = shortTeamName(r.away);
   const liga = r.def.label;
@@ -290,6 +293,8 @@ export function buildMatchArticle(r: MatchReport): ArticleDraft {
 
   if (r.attendance) paras.push(`O'yinni stadionda ${r.attendance.toLocaleString("en-US").replace(/,/g, " ")} nafar tomoshabin kuzatdi.`);
 
+  if (ctx) paras.push(...analysisParagraphs(r, ctx));
+
   paras.push(`Batafsil: [${liga} jadvali va natijalari](${siteConfig.url}/oyinlar/ligalar/${r.def.key})`);
 
   const tags = Array.from(new Set([liga, home, away])).slice(0, 5);
@@ -375,12 +380,27 @@ export function resultCaption(r: MatchReport, url: string): string {
   return lines.join("\n");
 }
 
-// Tarkiblar xabari izohi
-export function lineupCaption(def: LeagueDef, home: string, away: string, kickoff: string, formations: [string | null, string | null], url: string): string {
+// Tarkiblar xabari izohi (HTML). `uz` - tarkibdagi o'zbek futbolchilari: "Xusanov (Man City)".
+export function lineupCaption(
+  def: LeagueDef,
+  home: string,
+  away: string,
+  kickoff: string,
+  formations: [string | null, string | null],
+  url: string,
+  opts: { uz?: string[]; focus?: string | null } = {}
+): string {
   const h = shortTeamName(home);
   const a = shortTeamName(away);
-  const lines = [`📋 <b>Asosiy tarkiblar</b>`, "", `🏆 ${escHtml(def.label)}`, `⚽️ ${escHtml(q(h))} — ${escHtml(q(a))}`, `⏰ O'yin boshlanishi: ${escHtml(kickoff)} (Toshkent vaqti)`];
+  const lines = [
+    opts.focus ? `📋 <b>${escHtml(q(shortTeamName(opts.focus)))} asosiy tarkibi</b>` : `📋 <b>Asosiy tarkiblar</b>`,
+    "",
+    `🏆 ${escHtml(def.label)}`,
+    `⚽️ ${escHtml(q(h))} — ${escHtml(q(a))}`,
+    `⏰ Boshlanishi: ${escHtml(kickoff)} (Toshkent vaqti)`,
+  ];
   if (formations[0] || formations[1]) lines.push(`🧩 Sxema: ${escHtml(formations[0] ?? "-")} | ${escHtml(formations[1] ?? "-")}`);
-  lines.push("", `🔗 ${escHtml(url)}`);
+  if (opts.uz && opts.uz.length) lines.push(`🇺🇿 Boshlang'ich tarkibda: ${escHtml(opts.uz.join(", "))}`);
+  lines.push("", `🌐 ${escHtml(url)}`);
   return lines.join("\n");
 }
