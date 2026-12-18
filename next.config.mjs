@@ -1,7 +1,7 @@
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   reactStrictMode: true,
-  // Bitta asosiy manzil: eski *.vercel.app (masalan maydon1.vercel.app) va www.maydonnews.uz manzillari
+  // Bitta asosiy manzil: eski *.vercel.app manzillari (masalan maydon1.vercel.app)
   // https://maydonnews.uz ga avtomatik o'tkaziladi (sahifa yo'li saqlanadi). /api/cron tegilmaydi: cron/pinger chaqiruvlari buzilmasin.
   async redirects() {
     const main = "https://maydonnews.uz";
@@ -9,12 +9,6 @@ const nextConfig = {
       {
         source: "/:path((?!api/cron).*)",
         has: [{ type: "host", value: ".*\\.vercel\\.app" }],
-        destination: `${main}/:path`,
-        permanent: true,
-      },
-      {
-        source: "/:path((?!api/cron).*)",
-        has: [{ type: "host", value: "www\\.maydonnews\\.uz" }],
         destination: `${main}/:path`,
         permanent: true,
       },
