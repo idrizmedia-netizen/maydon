@@ -2,9 +2,10 @@
 //
 // Nima yuboriladi (o'yini yo'q bo'lsa, o'tkazib yuboriladi):
 //   1) bugungi futbol o'yinlari
-//   2) kechagi futbol natijalari
+//   2) (ixtiyoriy) kechagi barcha natijalar: TELEGRAM_AUTO="oyinlar,natijalar". Standartda YUBORILMAYDI:
+//      muhim o'yinlar natijasi kun yakunlangach bitta xabar bo'lib o'zi ketadi (lib/daily-digest.ts).
 // Nimani yuborishni Vercel'dagi TELEGRAM_AUTO o'zgaruvchisi boshqaradi (vergul bilan):
-//   "oyinlar,natijalar" (standart), faqat o'yinlar uchun "oyinlar", o'chirish uchun "off".
+//   "oyinlar" (standart), "oyinlar,natijalar", o'chirish uchun "off".
 //
 // Xavfsizlik: faqat `Authorization: Bearer <CRON_SECRET>` bilan chaqiriladi. Bir kunda ikki marta yuborilmasligi uchun qulf bor.
 // Qo'lda tekshirish: ?force=1 qulfni e'tiborga olmaydi (CRON_SECRET baribir kerak).
@@ -42,7 +43,7 @@ export async function GET(req: Request) {
   const started = Date.now();
   const force = new URL(req.url).searchParams.get("force") === "1";
   const date = dateTashkent(0);
-  const auto = list(process.env.TELEGRAM_AUTO, "oyinlar,natijalar");
+  const auto = list(process.env.TELEGRAM_AUTO, "oyinlar");
   if (auto.includes("off")) return Response.json({ ok: true, skipped: "TELEGRAM_AUTO=off", date });
   const sports = ["futbol"];
 
