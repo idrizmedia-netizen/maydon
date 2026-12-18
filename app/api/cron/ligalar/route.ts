@@ -9,6 +9,8 @@ import { revalidatePath, revalidateTag } from "next/cache";
 import { dateTashkent } from "@/lib/format";
 import { fetchLeagueStandings, fetchRecentMatchesAllLeagues } from "@/lib/football-data";
 import { runMatchArticles } from "@/lib/auto-article";
+import { runDailyDigest } from "@/lib/daily-digest";
+import { runRoundReports } from "@/lib/round-report";
 import { getStandings, saveStandings, upsertMatches } from "@/lib/league-store";
 import { FOOTBALL_LEAGUES } from "@/lib/sports-api";
 
@@ -58,6 +60,12 @@ export async function GET(req: Request) {
   // Kechasi tugagan o'yinlar uchun avto-maqolalar (o'chirilgan bo'lsa, hech narsa qilmaydi)
   const articles = await runMatchArticles({ maxNew: 4 }).catch(() => null);
   if (articles) report["maqolalar"] = `${articles.created.length} ta yaratildi${articles.skipped ? ` (${articles.skipped})` : ""}`;
+
+  // Tugagan turlar uchun maqola va kun natijalari (Telegram, bitta xabar)
+  const rounds = await runRoundReports({ maxNew: 3 }).catch(() => null);
+  if (rounds) report["turlar"] = `${rounds.created.length} ta tur maqolasi${rounds.skipped ? ` (${rounds.skipped})` : ""}`;
+  const digest = await runDailyDigest().catch(() => null);
+  if (digest) report["kun-natijalari"] = `${digest.posted} ta xabar${digest.skipped ? ` (${digest.skipped})` : ""}`;
 
   revalidateTag("kv");
   revalidatePath("/oyinlar", "layout");
