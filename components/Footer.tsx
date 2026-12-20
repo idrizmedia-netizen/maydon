@@ -49,6 +49,17 @@ export default function Footer() {
         <div>
           <p data-no-translit className="font-display text-3xl font-bold uppercase tracking-wider">{siteConfig.name}</p>
           <p className="mt-2 max-w-sm text-sm leading-relaxed text-muted">{siteConfig.description}</p>
+          {siteConfig.social.telegram && (
+            <a
+              href={siteConfig.social.telegram}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="mt-4 inline-flex items-center gap-2 rounded-full bg-[#229ED9] px-4 py-2 text-sm font-bold text-white hover:opacity-90"
+            >
+              {SOCIAL_ICONS.telegram}
+              <span>Telegram kanalimiz: @{siteConfig.social.telegram.replace(/^https?:\/\/t\.me\//, "")}</span>
+            </a>
+          )}
           {socialLinks.length > 0 && (
             <div className="mt-4 flex gap-2">
               {socialLinks.map(([key, url]) => (
@@ -95,8 +106,8 @@ export default function Footer() {
               </Link>
             </li>
             <li>
-              <Link href="/bashorat" className="hover:underline">
-                Bashorat o'yini
+              <Link href="/hisobni-top" className="hover:underline">
+                Hisobni top o'yini
               </Link>
             </li>
             <li>

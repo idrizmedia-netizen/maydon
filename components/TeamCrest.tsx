@@ -1,6 +1,22 @@
-// Jamoa logotipi. Logotip bo'lmasa yoki yuklanmasa, jamoa nomining bosh harflari bilan yumaloq belgi chiqadi.
-// Football-data.org logotiplari SVG/PNG bo'lib, aniq va shaffof fonda; oq/och fonda ham ko'rinishi uchun
-// ostiga yengil sirt rangi beriladi.
+"use client";
+
+import { useState } from "react";
+
+// Jamoa logotipi. Logotip bo'lmasa yoki yuklanmasa, jamoa nomining bosh harflari bilan yumaloq belgi chiqadi
+// (singan rasm ikonkasi ko'rinmaydi). Tashqi logotiplar o'zimizning keshlovchi proksi (/api/crest) orqali beriladi:
+// bir marta olinib, keyin tez yuklanadi. `eager` - ekranning yuqori qismidagi (ticker kabi) logotiplar uchun darhol yuklash.
+
+const PROXY_HOSTS = ["football-data.org", "espncdn.com", "thesportsdb.com", "wikimedia.org"];
+
+function viaProxy(src: string): string {
+  try {
+    const u = new URL(src);
+    if (u.protocol === "https:" && PROXY_HOSTS.some((d) => u.hostname === d || u.hostname.endsWith(`.${d}`))) return `/api/crest?u=${encodeURIComponent(src)}`;
+  } catch {
+    /* nisbiy yoki noto'g'ri manzil: o'zgarishsiz */
+  }
+  return src;
+}
 
 function initials(name: string): string {
   const words = name.replace(/[^\p{L}\p{N}\s]/gu, " ").split(/\s+/).filter(Boolean);
@@ -20,18 +36,18 @@ export default function TeamCrest({
   src,
   name,
   size = "md",
+  eager = false,
 }: {
   src: string | null | undefined;
   name: string;
   size?: keyof typeof SIZES;
+  eager?: boolean;
 }) {
   const s = SIZES[size];
-  if (!src) {
+  const [failed, setFailed] = useState(false);
+  if (!src || failed) {
     return (
-      <span
-        aria-hidden="true"
-        className={`inline-flex shrink-0 items-center justify-center rounded-full bg-line font-extrabold text-muted ${s.box} ${s.text}`}
-      >
+      <span aria-hidden="true" className={`inline-flex shrink-0 items-center justify-center rounded-full bg-line font-extrabold text-muted ${s.box} ${s.text}`}>
         {initials(name)}
       </span>
     );
@@ -39,12 +55,14 @@ export default function TeamCrest({
   return (
     // eslint-disable-next-line @next/next/no-img-element
     <img
-      src={src}
+      src={viaProxy(src)}
       alt=""
       width={s.px}
       height={s.px}
-      loading="lazy"
+      loading={eager ? "eager" : "lazy"}
+      decoding="async"
       referrerPolicy="no-referrer"
+      onError={() => setFailed(true)}
       className={`inline-block shrink-0 object-contain ${s.box}`}
     />
   );

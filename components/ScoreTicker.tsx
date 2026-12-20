@@ -63,7 +63,7 @@ export default async function ScoreTicker() {
                       { n: g.team2, logo: g.logo2, s: g.score2 },
                     ].map((t, i) => (
                       <span key={i} className="flex items-center gap-2">
-                        <TeamCrest src={t.logo} name={t.n} size="sm" />
+                        <TeamCrest src={t.logo} name={t.n} size="sm" eager />
                         <span className="w-[6.5rem] truncate font-semibold">{short(t.n)}</span>
                         <span className={`w-4 text-right font-extrabold tabular-nums ${isLive ? "text-[#C93B3B]" : ""}`}>
                           {hasScore ? t.s : ""}

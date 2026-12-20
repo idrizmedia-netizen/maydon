@@ -10,7 +10,7 @@ export default function Nav() {
   const items = [
     { href: "/", label: "Bosh sahifa", color: "var(--ink)", active: pathname === "/" },
     { href: "/oyinlar", label: "O'yinlar", color: "var(--ink)", active: pathname === "/oyinlar" || pathname.startsWith("/oyinlar/") || pathname.startsWith("/jamoa/") },
-    { href: "/bashorat", label: "Bashorat", color: "var(--hl)", active: pathname.startsWith("/bashorat") },
+    { href: "/hisobni-top", label: "Hisobni top", color: "var(--hl)", active: pathname.startsWith("/hisobni-top") },
     ...visibleCategories.map((c) => ({
       href: `/kategoriya/${c.slug}`,
       label: c.name,

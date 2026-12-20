@@ -49,13 +49,13 @@ export default async function GamesWidget({ games: all, favIds = [] }: { games: 
               </div>
               <div className="flex items-center justify-between gap-2 text-sm font-semibold">
                 <span className="flex items-center gap-1.5">
-                  <TeamCrest src={g.logo1 ?? logos[g.team1] ?? null} name={g.team1} size="sm" />
+                  <TeamCrest src={g.logo1 ?? logos[g.team1] ?? null} name={g.team1} size="sm" eager />
                   {g.team1}
                 </span>
                 <span className="shrink-0 tabular-nums">{hasScore ? `${g.score1} : ${g.score2}` : g.time || "—"}</span>
                 <span className="flex items-center justify-end gap-1.5 text-right">
                   {g.team2}
-                  <TeamCrest src={g.logo2 ?? logos[g.team2] ?? null} name={g.team2} size="sm" />
+                  <TeamCrest src={g.logo2 ?? logos[g.team2] ?? null} name={g.team2} size="sm" eager />
                 </span>
               </div>
             </li>
