@@ -72,7 +72,11 @@ async function redisExec(args: (string | number)[]): Promise<unknown> {
     body: JSON.stringify(args),
     cache: "no-store",
   });
-  if (!res.ok) throw new Error(`KV buyruq xatosi: ${res.status}`);
+  if (!res.ok) {
+    // Upstash xato sababini javob matnida yozadi (WRONGTYPE, limit tugagan va h.k.) - uni yo'qotmaymiz
+    const detail = await res.text().catch(() => "");
+    throw new Error(`KV buyruq xatosi: ${res.status} [${String(args[0])}] ${detail.slice(0, 200)}`);
+  }
   const json = (await res.json()) as { result?: unknown; error?: string };
   if (json.error) throw new Error(`KV buyruq xatosi: ${json.error}`);
   return json.result;
