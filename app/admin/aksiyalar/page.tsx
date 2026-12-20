@@ -4,11 +4,11 @@ import { getPromos, isActive } from "@/lib/promos";
 import { FOOTBALL_LEAGUES } from "@/lib/sports-api";
 import { addPromoAction, deletePromoAction } from "./actions";
 
-export const metadata: Metadata = { title: "Bashorat aksiyalari" };
+export const metadata: Metadata = { title: "Hisobni top aksiyalari" };
 export const dynamic = "force-dynamic";
 
 const MSG: Record<string, { ok: boolean; text: string }> = {
-  ok: { ok: true, text: "Aksiya qo'shildi. U /bashorat sahifasida ko'rinadi." },
+  ok: { ok: true, text: "Aksiya qo'shildi. U /hisobni-top sahifasida ko'rinadi." },
   ochirildi: { ok: true, text: "Aksiya o'chirildi." },
   xato: { ok: false, text: "Ma'lumotlar noto'g'ri: nom, ko'paytirgich va sanalarni tekshiring (tugash sanasi boshlanishdan oldin bo'lmasin)." },
 };
@@ -21,7 +21,7 @@ export default async function PromosPage({ searchParams }: { searchParams: Promi
   const field = "mt-1 w-full rounded border border-line bg-surface px-3 py-2";
   return (
     <div className="max-w-3xl">
-      <h1 className="mb-2 text-2xl font-extrabold tracking-tight">Bashorat aksiyalari</h1>
+      <h1 className="mb-2 text-2xl font-extrabold tracking-tight">Hisobni top aksiyalari</h1>
       <p className="mb-5 text-muted">
         Aksiya davrida tanlangan musobaqa o'yinlari uchun ochko ko'paytiriladi (masalan x2), va aksiya bo'yicha alohida reyting chiqadi. G'olibga sovrinni shu yerda yozib qo'ying: u saytda ko'rinadi.
       </p>

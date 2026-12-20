@@ -25,13 +25,13 @@ export async function addPromoAction(formData: FormData) {
   if (!title || ![1.5, 2, 3].includes(multiplier) || !isDate(from) || !isDate(to) || to < from) redirect("/admin/aksiyalar?natija=xato");
   if (league !== "all" && !FOOTBALL_LEAGUES.some((l) => l.key === league)) redirect("/admin/aksiyalar?natija=xato");
   await addPromo({ title, desc, prize, multiplier, league, from, to });
-  revalidatePath("/bashorat");
+  revalidatePath("/hisobni-top");
   redirect("/admin/aksiyalar?natija=ok");
 }
 
 export async function deletePromoAction(id: string) {
   await requireAdmin();
   await deletePromo(id);
-  revalidatePath("/bashorat");
+  revalidatePath("/hisobni-top");
   redirect("/admin/aksiyalar?natija=ochirildi");
 }
