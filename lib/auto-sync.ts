@@ -17,7 +17,7 @@
 // Tashrifchi kam bo'lgan paytlarda kunlik cron (/api/cron/ligalar) ham yangilab turadi.
 
 import { after } from "next/server";
-import { kvDel, kvIncrEx, kvMget, kvMode, kvSet } from "./kv";
+import { kvDel, kvLock, kvMget, kvMode, kvSet } from "./kv";
 import { dateTashkent, todayTashkent } from "./format";
 import { getGames, purgeNonFootballGames } from "./games";
 import { upsertGames } from "./game-sync";
@@ -37,10 +37,23 @@ import { FOOTBALL_LEAGUES, type FetchedGame } from "./sports-api";
 const LAST_KEY = "auto:last";
 export type AutoSyncSource = "fd" | "st" | "sc" | "tt" | "tsdb";
 
+// Bazaga so'rovni tejash: qulf band ekani bilinsa, shu server (instance) xotirasida eslab qolinadi va
+// keyingi tekshiruvlar bazaga bormaydi. Avval har tashrifda ~100 ta buyruq ketardi.
+const localSkip = new Map<string, number>();
+
+function skippedLocally(name: string): boolean {
+  return (localSkip.get(name) ?? 0) > Date.now();
+}
+
 async function lock(name: string, ttlSec: number): Promise<boolean> {
+  if (skippedLocally(name)) return false;
   try {
-    return (await kvIncrEx(`auto:lock:${name}`, ttlSec)) === 1;
+    const got = await kvLock(`auto:lock:${name}`, ttlSec);
+    // Olingan bo'lsa - muddat tugaguncha qayta urinmaymiz; band bo'lsa - qolgan muddat noma'lum, shuning uchun yarmigacha (eng ko'pi 10 daqiqa).
+    localSkip.set(name, Date.now() + (got ? ttlSec * 1000 : Math.min(ttlSec * 500, 600_000)));
+    return got;
   } catch {
+    localSkip.set(name, Date.now() + 60_000); // baza xato bersa (limit va h.k.) - 1 daqiqa so'rov yubormaymiz
     return false;
   }
 }
@@ -81,6 +94,7 @@ async function gameTimeNow(): Promise<boolean> {
 }
 
 export async function syncFootballData(): Promise<boolean> {
+  if (skippedLocally("fd")) return false;
   const ttl = (await gameTimeNow()) ? 180 : 900;
   if (!(await lock("fd", ttl))) return false;
 
@@ -119,7 +133,10 @@ export async function syncFootballData(): Promise<boolean> {
 // Limit tugab qolsa, qulf ochiladi - keyingi safar qayta uriniladi. Boshqa xatolarda (masalan tarif bu turnirni
 // bermaydi) qulf saqlanadi, shunda har tashrifda behuda so'rov ketmaydi.
 async function unlockIfTransient(name: string, reason: string) {
-  if (reason === "rate_limited" || reason === "network_error") await kvDel(`auto:lock:${name}`).catch(() => {});
+  if (reason === "rate_limited" || reason === "network_error") {
+    localSkip.delete(name);
+    await kvDel(`auto:lock:${name}`).catch(() => {});
+  }
 }
 
 // Daqiqasiga 10 ta so'rov limiti uchun har ishga tushishda eng ko'pi bilan 3 ta liga jadvali yangilanadi;
@@ -254,6 +271,7 @@ let lastRun = 0;
 
 // Logotipi yo'q ligalar (Superliga, Yevropa Ligasi) uchun logotipni topib saqlaydi. Hammasi topilgan bo'lsa, hech narsa qilmaydi.
 export async function syncLogos(): Promise<boolean> {
+  if (skippedLocally("logos")) return false;
   const have = await getLeagueLogos();
   if (FOOTBALL_LEAGUES.every((l) => have[l.key])) return false;
   if (!(await lock("logos", 3 * 3600))) return false;
