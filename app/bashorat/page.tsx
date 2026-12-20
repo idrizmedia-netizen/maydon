@@ -25,9 +25,9 @@ import { getUserById } from "@/lib/users";
 import { savePredictionAction } from "./actions";
 
 export const metadata: Metadata = {
-  title: "Bashorat o'yini",
-  description: "O'yin hisobini bashorat qiling, ochko to'plang va reytingda yetakchilar qatoriga chiqing.",
-  alternates: { canonical: "/bashorat" },
+  title: "Hisobni top",
+  description: "O'yin hisobini toping, ochko to'plang va reytingda yetakchilar qatoriga chiqing.",
+  alternates: { canonical: "/hisobni-top" },
 };
 export const dynamic = "force-dynamic";
 
@@ -35,7 +35,7 @@ type Props = { searchParams: Promise<{ tab?: string; davr?: string; id?: string;
 
 const ERRORS: Record<string, string> = {
   hisob: `Hisobni 0 dan ${MAX_GOALS} gacha butun sonlar bilan kiriting.`,
-  yopiq: "Bu o'yin boshlangan, bashoratni o'zgartirib bo'lmaydi.",
+  yopiq: "Bu o'yin boshlangan, hisobni o'zgartirib bo'lmaydi.",
   limit: "Juda ko'p urinish. Birozdan keyin qayta urinib ko'ring.",
 };
 
@@ -52,7 +52,7 @@ function PointsChip({ points, mult }: { points: number | null; mult?: number }) 
 
 export default async function PredictPage({ searchParams }: Props) {
   const sp = await searchParams;
-  const tab = sp.tab === "mening" || sp.tab === "reyting" ? sp.tab : "bashorat";
+  const tab = sp.tab === "mening" || sp.tab === "reyting" ? sp.tab : "oyin";
   const davr = sp.davr === "oy" || sp.davr === "hafta" || sp.davr === "aksiya" ? sp.davr : "hammasi";
 
   const userId = await verifyUserSession((await cookies()).get(USER_SESSION_COOKIE)?.value);
@@ -82,7 +82,7 @@ export default async function PredictPage({ searchParams }: Props) {
 
   // Maydon prognozi (reyting + jadval asosida): har bir ko'rsatilgan o'yin uchun
   const forecasts = new Map<string, { score: string; pct: [number, number, number] }>();
-  if (tab === "bashorat") {
+  if (tab === "oyin") {
     for (const x of shown) {
       const def = FOOTBALL_LEAGUES.find((l) => l.key === x.key);
       const [rh, ra] = await Promise.all([rateTeam(x.m.team1, def), rateTeam(x.m.team2, def)]);
@@ -108,8 +108,8 @@ export default async function PredictPage({ searchParams }: Props) {
   const now = Date.now();
 
   const tabs = [
-    { key: "bashorat", label: "Bashorat qilish" },
-    { key: "mening", label: "Mening bashoratlarim" },
+    { key: "oyin", label: "Hisobni toping" },
+    { key: "mening", label: "Mening hisoblarim" },
     { key: "reyting", label: "Reyting" },
   ];
   const input = "w-12 rounded-lg border border-line bg-bg px-1 py-2 text-center text-lg font-extrabold tabular-nums";
@@ -117,9 +117,9 @@ export default async function PredictPage({ searchParams }: Props) {
   return (
     <div>
       <header className="mb-6 border-b border-line pb-6">
-        <h1 className="text-3xl font-extrabold tracking-tight sm:text-4xl">Bashorat o'yini <span aria-hidden="true">🎯</span></h1>
+        <h1 className="text-3xl font-extrabold tracking-tight sm:text-4xl">Hisobni top <span aria-hidden="true">🎯</span></h1>
         <p className="mt-2 max-w-2xl text-muted">
-          O'yin boshlanishidan oldin hisobni bashorat qiling va ochko to'plang. Eng ko'p ochko to'plaganlar reytingda va aksiyalarda sovrin uchun kurashadi.
+          O'yin boshlanishidan oldin hisobni toping (yozing) va ochko to'plang. Eng ko'p ochko to'plaganlar reytingda va aksiyalarda sovrin uchun kurashadi.
         </p>
         <ul className="mt-4 grid max-w-2xl grid-cols-2 gap-2 text-sm sm:grid-cols-4">
           {[
@@ -138,12 +138,12 @@ export default async function PredictPage({ searchParams }: Props) {
           <div className="mt-4 flex flex-wrap gap-2 text-sm font-semibold">
             <span className="rounded-full border border-line bg-surface px-3 py-1">Ochko: {totals.points}</span>
             <span className="rounded-full border border-line bg-surface px-3 py-1">Aniq hisob: {totals.exact}</span>
-            <span className="rounded-full border border-line bg-surface px-3 py-1">Bashoratlar: {totals.total}</span>
+            <span className="rounded-full border border-line bg-surface px-3 py-1">O'yinlar: {totals.total}</span>
           </div>
         ) : (
           <p className="mt-4">
             <Link href="/kirish" className="inline-block rounded bg-hl px-4 py-2 font-bold text-ink hover:opacity-90">
-              Bashorat qilish uchun kiring
+              O'ynash uchun kiring
             </Link>
           </p>
         )}
@@ -154,7 +154,7 @@ export default async function PredictPage({ searchParams }: Props) {
           {activePromos.map((p) => (
             <Link
               key={p.id}
-              href={`/bashorat?tab=reyting&davr=aksiya&id=${p.id}`}
+              href={`/hisobni-top?tab=reyting&davr=aksiya&id=${p.id}`}
               className="block rounded-2xl bg-gradient-to-br from-[#0a1424] via-[#0d2a2c] to-[#0e3a2b] p-4 text-white shadow-card hover:opacity-95"
             >
               <span className="inline-block rounded-full bg-hl px-2.5 py-0.5 text-xs font-extrabold text-ink">AKSIYA · ochko x{p.multiplier}</span>
@@ -173,7 +173,7 @@ export default async function PredictPage({ searchParams }: Props) {
         {tabs.map((t) => (
           <Link
             key={t.key}
-            href={t.key === "bashorat" ? "/bashorat" : `/bashorat?tab=${t.key}`}
+            href={t.key === "oyin" ? "/hisobni-top" : `/hisobni-top?tab=${t.key}`}
             aria-current={t.key === tab ? "page" : undefined}
             className={`-mb-px border-b-[3px] px-4 py-2.5 text-sm font-semibold ${
               t.key === tab ? "border-hl text-ink" : "border-transparent text-muted hover:text-ink"
@@ -190,10 +190,10 @@ export default async function PredictPage({ searchParams }: Props) {
         </p>
       )}
 
-      {tab === "bashorat" &&
+      {tab === "oyin" &&
         (shown.length === 0 ? (
           <p className="rounded-xl border border-line bg-surface p-6 text-muted">
-            Yaqin 7 kunda bashorat qilinadigan o'yin topilmadi. Ligalar jadvali admin tomonidan yuklangach (yoki yangi tur
+            Yaqin 7 kunda hisobi topiladigan o'yin topilmadi. Ligalar jadvali admin tomonidan yuklangach (yoki yangi tur
             boshlangach) o'yinlar shu yerda paydo bo'ladi.
           </p>
         ) : (
@@ -236,7 +236,7 @@ export default async function PredictPage({ searchParams }: Props) {
                               </form>
                             ) : pred ? (
                               <span className="text-sm text-muted">
-                                Bashoratingiz: <b className="text-base text-ink tabular-nums">{pred.a}:{pred.b}</b>
+                                Hisobingiz: <b className="text-base text-ink tabular-nums">{pred.a}:{pred.b}</b>
                                 {!open && <span className="block text-center text-xs">o'yin yopiq</span>}
                               </span>
                             ) : (
@@ -251,7 +251,7 @@ export default async function PredictPage({ searchParams }: Props) {
                         </div>
                         {forecasts.get(m.id) && (
                           <p className="mt-2 text-center text-xs text-muted">
-                            Maydon prognozi: <b className="text-ink">{forecasts.get(m.id)!.score}</b> · G'alaba {forecasts.get(m.id)!.pct[0]}% · Durang {forecasts.get(m.id)!.pct[1]}% · {forecasts.get(m.id)!.pct[2]}%
+                            Maydon tahlili: kutilgan hisob <b className="text-ink">{forecasts.get(m.id)!.score}</b> · G'alaba {forecasts.get(m.id)!.pct[0]}% · Durang {forecasts.get(m.id)!.pct[1]}% · {forecasts.get(m.id)!.pct[2]}%
                           </p>
                         )}
                       </div>
@@ -266,10 +266,10 @@ export default async function PredictPage({ searchParams }: Props) {
       {tab === "mening" &&
         (!user ? (
           <p className="rounded-xl border border-line bg-surface p-6 text-muted">
-            Bashoratlaringizni ko'rish uchun <Link href="/kirish" className="font-semibold text-accent underline underline-offset-4">kiring</Link>.
+            Hisoblaringizni ko'rish uchun <Link href="/kirish" className="font-semibold text-accent underline underline-offset-4">kiring</Link>.
           </p>
         ) : rows.length === 0 ? (
-          <p className="rounded-xl border border-line bg-surface p-6 text-muted">Hali bashorat qilmagansiz. «Bashorat qilish» bo'limidan boshlang.</p>
+          <p className="rounded-xl border border-line bg-surface p-6 text-muted">Hali hisob yozmagansiz. «Hisobni toping» bo'limidan boshlang.</p>
         ) : (
           <div className="overflow-hidden rounded-xl border border-line bg-surface shadow-sm">
             {rows.map((r, i) => (
@@ -302,16 +302,16 @@ export default async function PredictPage({ searchParams }: Props) {
         <div>
           <div className="mb-4 flex flex-wrap gap-2 text-sm font-semibold">
             {[
-              ["hammasi", "Butun vaqt", "/bashorat?tab=reyting"],
-              ["oy", "Shu oy", "/bashorat?tab=reyting&davr=oy"],
-              ["hafta", "So'nggi 7 kun", "/bashorat?tab=reyting&davr=hafta"],
+              ["hammasi", "Butun vaqt", "/hisobni-top?tab=reyting"],
+              ["oy", "Shu oy", "/hisobni-top?tab=reyting&davr=oy"],
+              ["hafta", "So'nggi 7 kun", "/hisobni-top?tab=reyting&davr=hafta"],
             ].map(([k, label, href]) => (
               <Link key={k} href={href} className={`rounded border px-3 py-1.5 ${davr === k ? "border-ink bg-ink text-bg" : "border-line bg-surface hover:bg-bg"}`}>
                 {label}
               </Link>
             ))}
             {promos.map((p) => (
-              <Link key={p.id} href={`/bashorat?tab=reyting&davr=aksiya&id=${p.id}`} className={`rounded border px-3 py-1.5 ${chosenPromo?.id === p.id ? "border-hl bg-hl text-ink" : "border-line bg-surface hover:bg-bg"}`}>
+              <Link key={p.id} href={`/hisobni-top?tab=reyting&davr=aksiya&id=${p.id}`} className={`rounded border px-3 py-1.5 ${chosenPromo?.id === p.id ? "border-hl bg-hl text-ink" : "border-line bg-surface hover:bg-bg"}`}>
                 🎁 {p.title}
               </Link>
             ))}
@@ -324,6 +324,26 @@ export default async function PredictPage({ searchParams }: Props) {
                 {formatDate(chosenPromo.from)} – {formatDate(chosenPromo.to)}
               </p>
               {chosenPromo.prize && <p className="mt-1 font-bold">🎁 {chosenPromo.prize}</p>}
+              <p className="mt-2 text-muted">
+                Qatnashuvchilar: <b className="text-ink">{leaders.length}</b>
+                {leaders[0] && (
+                  <>
+                    {" "}· Yetakchi: <b className="text-ink">{leaders[0].nickname}</b> ({leaders[0].points} ochko)
+                  </>
+                )}
+              </p>
+              {user ? (
+                <p className="mt-1 font-semibold">
+                  {myRank > 0 ? `Siz ${myRank}-o'rindasiz: ${leaders[myRank - 1].points} ochko.` : "Siz hali bu aksiyada ochko to'plamagansiz: o'yinlar tugagach ochko shu yerda ko'rinadi."}
+                </p>
+              ) : (
+                <p className="mt-2">
+                  <Link href="/kirish" className="inline-block rounded bg-hl px-4 py-2 font-bold text-ink hover:opacity-90">
+                    Aksiyada qatnashish uchun saytga kiring
+                  </Link>
+                  <span className="mt-1 block text-xs text-muted">Aksiyada faqat ro'yxatdan o'tgan va saytga kirgan foydalanuvchilar qatnasha oladi.</span>
+                </p>
+              )}
             </div>
           )}
           {leaders.length === 0 ? (
