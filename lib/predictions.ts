@@ -1,4 +1,4 @@
-// Bashorat o'yini: foydalanuvchilar yaqin o'yinlarning hisobini bashorat qiladi.
+// "Hisobni top" o'yini: foydalanuvchilar yaqin o'yinlarning hisobini topishga harakat qiladi.
 // Ochko (aniqroq hisob): aniq hisob - 5; to'g'ri natija va to'plar farqi - 3; faqat to'g'ri natija (g'alaba/durang) - 2;
 // natija noto'g'ri, lekin bir jamoaning to'plari to'g'ri - 1; qolgani - 0. Aksiya (lib/promos.ts) bo'lsa, ochko ko'paytiriladi.
 // Bashorat faqat o'yin boshlanishidan OLDIN qabul qilinadi va shu vaqtgacha o'zgartirilishi mumkin.

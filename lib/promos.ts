@@ -1,4 +1,4 @@
-// Bashorat o'yinidagi aksiyalar: admin belgilagan davrda va musobaqada ochkolar ko'paytiriladi (masalan, "Chempionlar Ligasi - x2")
+// "Hisobni top" o'yinidagi aksiyalar: admin belgilagan davrda va musobaqada ochkolar ko'paytiriladi (masalan, "Chempionlar Ligasi - x2")
 // va aksiya bo'yicha alohida reyting yuritiladi (g'olibga sovg'a yozib qo'yiladi).
 // Saqlash: bitta kalit "promo:list" (JSON ro'yxat).
 

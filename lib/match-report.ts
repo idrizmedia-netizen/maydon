@@ -8,6 +8,7 @@ import { siteConfig } from "./config";
 import { formatDate } from "./format";
 import type { EspnCompetitor, EspnDetail, EspnEvent } from "./espn";
 import { tashkentDate, type LeagueDef } from "./sports-api";
+import { resultPitch } from "./cta";
 import { analysisParagraphs } from "./match-analysis";
 import type { MatchContext } from "./team-rating";
 import { shortTeamName } from "./team-name";
@@ -294,6 +295,8 @@ export function buildMatchArticle(r: MatchReport, ctx?: MatchContext): ArticleDr
   if (r.attendance) paras.push(`O'yinni stadionda ${r.attendance.toLocaleString("en-US").replace(/,/g, " ")} nafar tomoshabin kuzatdi.`);
 
   if (ctx) paras.push(...analysisParagraphs(r, ctx));
+
+  paras.push(resultPitch(r.key));
 
   paras.push(`Batafsil: [${liga} jadvali va natijalari](${siteConfig.url}/oyinlar/ligalar/${r.def.key})`);
 

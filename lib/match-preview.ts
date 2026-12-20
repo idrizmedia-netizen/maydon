@@ -1,8 +1,10 @@
 // "O'yin oldidan tahlil" maqolalari: eng kuchli va qiziqarli o'yinlar boshlanishidan oldin (18 soat ichida) to'liq tahlil yoziladi:
-// jamoalar reytingi, jadvaldagi o'rni, forma, hujum/himoya, oldingi uchrashuv va statistik prognoz (g'alaba ehtimoli, taxminiy hisob).
+// jamoalar reytingi, jadvaldagi o'rni, forma, hujum/himoya, oldingi uchrashuv va kuchlar nisbati.
 // Kuniga eng ko'pi bilan AUTO_PREVIEWS_MAX_DAY (standart 3) ta, ahamiyati eng yuqori o'yinlar. Faqat bazadagi ma'lumotga tayanadi.
 
 import { revalidatePath, revalidateTag } from "next/cache";
+import { postArticleToTelegram, telegramConfigured } from "./telegram";
+import { articleTelegramEnabled, takeTelegramSlot } from "./telegram-quota";
 import { saveArticle } from "./articles";
 import { storeImage } from "./auto-article";
 import { isOn } from "./auto-config";
@@ -12,7 +14,7 @@ import { pickImportantGames } from "./important-games";
 import { kvDel, kvGet, kvIncrEx, kvMode } from "./kv";
 import { getLeagueLogos } from "./league-store";
 import { formText, standingText } from "./match-analysis";
-import { forecast, percents } from "./match-model";
+import { previewPitch } from "./cta";
 import { preparePreviewImage, renderPreviewPng } from "./preview-image";
 import { shortTeamName } from "./team-name";
 import { buildMatchContext, rateTeam, tierLabel, type TeamRating } from "./team-rating";
@@ -62,8 +64,6 @@ export async function runMatchPreviews(opts: { maxNew?: number } = {}): Promise<
     try {
       const def = p.def;
       const [ctx, rh, ra] = await Promise.all([buildMatchContext(def, g.team1, g.team2, p.date), rateTeam(g.team1, def), rateTeam(g.team2, def)]);
-      const f = forecast(rh, ra);
-      const [ph, pd, pa] = percents(f);
       const home = shortTeamName(g.team1);
       const away = shortTeamName(g.team2);
       const when = `${formatDate(p.date)}, soat ${g.time} (Toshkent vaqti)`;
@@ -71,7 +71,7 @@ export async function runMatchPreviews(opts: { maxNew?: number } = {}): Promise<
 
       const paras: string[] = [];
       paras.push(
-        `${def.label}${round ? `, ${round}` : ""}: ${when} ${q(g.team1)} va ${q(g.team2)} uchrashadi. Bu o'yin Maydon News tahlilchilari tanlagan eng kuchli va qiziqarli uchrashuvlardan biri. Quyida jamoalar reytingi, jadvaldagi o'rni, formasi va statistik prognoz keltirilgan.`
+        `${def.label}${round ? `, ${round}` : ""}: ${when} ${q(g.team1)} va ${q(g.team2)} uchrashadi. Bu o'yin Maydon News tahlilchilari tanlagan eng kuchli va qiziqarli uchrashuvlardan biri. Quyida jamoalar reytingi, jadvaldagi o'rni, formasi va kuchlar nisbati keltirilgan.`
       );
       paras.push(`## O'yin ma'lumotlari\n\n- Musobaqa: ${def.label}${round ? ` (${round})` : ""}\n- Boshlanish vaqti: ${when}\n- Mezbon: ${home}\n- Mehmon: ${away}`);
 
@@ -93,29 +93,28 @@ export async function runMatchPreviews(opts: { maxNew?: number } = {}): Promise<
         paras.push(`## Oldingi uchrashuv\n\nShu mavsumda jamoalar ${formatDate(prev.date)} kuni to'qnashgan edi: ${q(prev.team1)} ${prev.score1}:${prev.score2} ${q(prev.team2)}.`);
       }
 
-      const fav = f.pHome >= f.pAway ? home : away;
       const gap = Math.abs(rh.score - ra.score);
-      const verdict =
-        gap < 12 && Math.abs(ph - pa) < 12
-          ? `Jamoalar kuchi deyarli teng, shuning uchun natijani oldindan aytish qiyin.`
-          : `Statistik modelga ko'ra ${q(fav)} sal ustun turibdi (reyting farqi ${gap} ball).`;
-      paras.push(
-        `## Prognoz\n\n${verdict} Reyting, jadval va hujum/himoya ko'rsatkichlari asosida hisoblangan ehtimollar: ${home} g'alabasi — ${ph}%, durang — ${pd}%, ${away} g'alabasi — ${pa}%. Eng ehtimoliy hisob: ${f.likely[0]}:${f.likely[1]} (kutiladigan gollar: ${f.xgHome.toFixed(1).replace(".", ",")} va ${f.xgAway.toFixed(1).replace(".", ",")}). Bu kafolat emas, faqat statistik taxmin: futbolda natijani ko'pincha bitta epizod hal qiladi.`
-      );
-      paras.push(`## Siz nima deb o'ylaysiz?\n\nO'yin boshlanishidan oldin hisobni o'zingiz ham taxmin qiling: [Bashorat o'yini](${siteConfig.url}/bashorat) da aniq hisob uchun 5 ochko beriladi, aksiya davrida ochko ko'payadi.`);
+      const stronger = rh.score >= ra.score ? g.team1 : g.team2;
+      const kuch =
+        gap < 12
+          ? `Reyting bo'yicha ikki jamoa bir-biriga juda yaqin turadi (${rh.score} va ${ra.score} ball), shuning uchun bu o'yinda hamma narsa maydonda hal bo'ladi.`
+          : `Reyting bo'yicha ${q(stronger)} ancha oldinda turadi (farq ${gap} ball), biroq futbolda reyting o'yin kuni kafolat emas: kuchsizroq jamoa ham mag'lub qilishi mumkin.`;
+      paras.push(`## Kuchlar nisbati\n\n${kuch}`);
+      paras.push(previewPitch(claim));
+
       paras.push(`Batafsil: [${def.label} jadvali va natijalari](${siteConfig.url}/oyinlar/ligalar/${def.key})`);
 
       const png = await renderPreviewPng(
-        await preparePreviewImage({ def, date: p.date, time: g.time, home: g.team1, away: g.team2, homeLogo: g.logo1 ?? null, awayLogo: g.logo2 ?? null, pct: [ph, pd, pa], likely: `${f.likely[0]}:${f.likely[1]}`, leagueLogo: logos[def.key] ?? null })
+        await preparePreviewImage({ def, date: p.date, time: g.time, home: g.team1, away: g.team2, homeLogo: g.logo1 ?? null, awayLogo: g.logo2 ?? null, ratings: [rh.score, ra.score], leagueLogo: logos[def.key] ?? null })
       );
       const image = await storeImage(png);
-      const title = `${home} — ${away}: o'yin oldidan tahlil va prognoz`;
+      const title = `${home} — ${away}: o'yin oldidan tahlil`;
       const slug = await saveArticle({
         title,
         date: today,
         category: def.category,
         kind: "yangilik",
-        excerpt: `${def.label}: ${when}. ${home} va ${away} o'yini oldidan reyting, forma va prognoz: ${home} ${ph}%, durang ${pd}%, ${away} ${pa}%.`,
+        excerpt: `${def.label}: ${when}. ${home} va ${away} o'yini oldidan jamoalar reytingi, jadvaldagi o'rni, formasi va kuchlar nisbati.`,
         author: siteConfig.name,
         image,
         featured: false,
@@ -125,6 +124,10 @@ export async function runMatchPreviews(opts: { maxNew?: number } = {}): Promise<
         media: "none",
       });
       out.created.push({ title, slug });
+      // Eng muhim o'yinlar tahlili Telegram kanalga ham yuboriladi (kunlik chegara bilan)
+      if (articleTelegramEnabled() && telegramConfigured() && (await takeTelegramSlot("tahlil"))) {
+        await postArticleToTelegram({ slug, title, excerpt: `${def.label}: ${when}. ${home} va ${away} o'yini oldidan jamoalar reytingi va kuchlar nisbati.`, image, category: def.category, tags: [def.label, home, away] }).catch(() => null);
+      }
       await kvIncrEx(dayKey, 36 * 3600).catch(() => 0);
     } catch (e) {
       out.errors.push(`${g.team1} - ${g.team2}: ${e instanceof Error ? e.message : "xato"}`.slice(0, 160));

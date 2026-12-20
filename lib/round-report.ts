@@ -7,6 +7,7 @@
 
 import { revalidatePath, revalidateTag } from "next/cache";
 import { saveArticle } from "./articles";
+import { roundPitch } from "./cta";
 import { isOn } from "./auto-config";
 import { storeImage } from "./auto-article";
 import { siteConfig } from "./config";
@@ -19,6 +20,7 @@ import { shortTeamName } from "./team-name";
 import { rateTeam } from "./team-rating";
 import { channelLink, sendPhotoUpload } from "./telegram-games";
 import { cleanChannelId, telegramConfigured } from "./telegram";
+import { takeTelegramSlot } from "./telegram-quota";
 
 const claimKey = (key: string, season: string, stage: string, md: number) => `auto:round:${key}:${season}:${stage || "-"}:${md}`;
 const q = (name: string) => `«${name}»`;
@@ -123,6 +125,7 @@ async function buildReport(def: LeagueDef, g: Group, all: LeagueMatch[]) {
   const nextMs = all.filter((m) => m.status !== "tugadi" && m.matchday === g.md + 1 && (m.stage && m.stage !== "REGULAR_SEASON" ? m.stage : "") === g.stage).sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time));
   if (nextMs.length) paras.push(`## Keyingi tur\n\n${nextMs.slice(0, 12).map((m) => `- ${formatShortDate(m.date)}${m.time ? `, ${m.time}` : ""}: ${T(m.team1)} — ${T(m.team2)}`).join("\n")}`);
 
+  paras.push(roundPitch(`${def.key}${g.stage}${g.md}`));
   paras.push(`Batafsil: [${def.label} jadvali va natijalari](${siteConfig.url}/oyinlar/ligalar/${def.key})`);
 
   // Muqova uchun eng muhim 5 natija (reyting bo'yicha)
@@ -189,7 +192,7 @@ export async function runRoundReports(opts: { maxNew?: number } = {}): Promise<R
         });
         out.created.push({ title: rep.title, slug });
 
-        if (process.env.AUTO_ROUNDS_TELEGRAM?.toLowerCase() === "on" && telegramConfigured()) {
+        if (process.env.AUTO_ROUNDS_TELEGRAM?.toLowerCase() !== "off" && telegramConfigured() && (await takeTelegramSlot("tur"))) {
           const url = `${siteConfig.url}/yangilik/${slug}`;
           const link = channelLink();
           const caption = `📊 <b>${rep.title.replace(/&/g, "&amp;").replace(/</g, "&lt;")}</b>\n\n⚽️ ${rep.games} ta o'yin, ${rep.goals} ta gol\n🌐 ${url}`;

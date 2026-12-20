@@ -27,6 +27,7 @@ import { sendPhotoUpload, channelLink } from "./telegram-games";
 import { prepareMatchImage, renderMatchPng } from "./match-image";
 import { buildMatchArticle, reportsFromEvents, resultCaption, type MatchReport } from "./match-report";
 import { buildMatchContext, matchImportance, rateTeam } from "./team-rating";
+import { articleTelegramEnabled, minImportance, takeTelegramSlot } from "./telegram-quota";
 import { siteConfig } from "./config";
 import { FOOTBALL_LEAGUES } from "./sports-api";
 import { cleanChannelId, postArticleToTelegram, telegramConfigured } from "./telegram";
@@ -67,7 +68,7 @@ export async function storeImage(png: ArrayBuffer): Promise<string> {
   return `/api/img/${id}`;
 }
 
-async function publishArticle(r: MatchReport, png: ArrayBuffer): Promise<{ slug: string; title: string; telegram: boolean }> {
+async function publishArticle(r: MatchReport, png: ArrayBuffer, importance = 0): Promise<{ slug: string; title: string; telegram: boolean }> {
   // Maqoladan oldin jamoalar reytingi va kontekstni yig'amiz; xato bo'lsa, oddiy (qisqaroq) maqola yoziladi.
   const ctx = await buildMatchContext(r.def, r.home, r.away, r.date).catch(() => undefined);
   const draft = buildMatchArticle(r, ctx);
@@ -87,9 +88,10 @@ async function publishArticle(r: MatchReport, png: ArrayBuffer): Promise<{ slug:
     media: "none",
   });
 
-  // Standart: maqola Telegram'ga yuborilmaydi (kanalga natija xabari boradi). Kerak bo'lsa: AUTO_ARTICLES_TELEGRAM=on
+  // Eng qiziqarli o'yinlar maqolasi (ahamiyati yuqori, kunlik chegaradan oshmagan) Telegram kanalga ham yuboriladi.
+  // O'chirish: AUTO_ARTICLES_TELEGRAM=off. Qolgan o'yinlar natijasi kun natijalari xabarida (lib/daily-digest.ts) chiqadi.
   let telegram = false;
-  if (process.env.AUTO_ARTICLES_TELEGRAM?.toLowerCase() === "on" && telegramConfigured()) {
+  if (articleTelegramEnabled() && telegramConfigured() && importance >= minImportance() && (await takeTelegramSlot("natija"))) {
     const t = await postArticleToTelegram({ slug, title: draft.title, excerpt: draft.excerpt, image, category: r.def.category, tags: draft.tags }).catch(() => null);
     telegram = Boolean(t && t.ok);
   }
@@ -177,7 +179,7 @@ export async function runMatchArticles(opts: { maxNew?: number; force?: boolean 
 
       if (wantArticle && (await kvIncrEx(`auto:art:done:${r.key}`, 30 * 86400).catch(() => 2)) === 1) {
         try {
-          const made = await publishArticle(r, png);
+          const made = await publishArticle(r, png, importance.get(r.key) ?? 0);
           result.created.push(made);
           articleSlug = made.slug;
           await kvIncrEx(artDayKey(today), 36 * 3600).catch(() => 0);

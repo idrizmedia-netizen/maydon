@@ -19,7 +19,7 @@ export const siteConfig = {
   url: siteUrl(),
   // Har birini to'ldiring - bo'sh qoldirilsa, ijtimoiy tarmoq tugmasi ko'rinmaydi.
   social: {
-    telegram: "", // https://t.me/kanal_nomi
+    telegram: "https://t.me/maydon_u", // Telegram kanal
     instagram: "", // https://instagram.com/nomi
     facebook: "", // https://facebook.com/nomi
     x: "", // https://x.com/nomi

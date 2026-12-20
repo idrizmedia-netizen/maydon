@@ -1,4 +1,4 @@
-// "O'yin oldidan tahlil" maqolasi muqovasi (1200x630): ikki jamoa gerbi, vaqt va prognoz ehtimollari chizig'i.
+// "O'yin oldidan tahlil" maqolasi muqovasi (1200x630): ikki jamoa gerbi, vaqt va jamoalar reytingi chizig'i.
 
 import { ImageResponse } from "next/og";
 import { siteConfig } from "./config";
@@ -16,8 +16,7 @@ export type PreviewImageData = {
   away: string;
   homeLogo: string | null;
   awayLogo: string | null;
-  pct: [number, number, number]; // mezbon / durang / mehmon, %
-  likely: string; // "2:1"
+  ratings: [number, number]; // Maydon reytingi: mezbon / mehmon (0-100)
   leagueLogo: string | null;
   images: ImagesMap;
 };
@@ -32,10 +31,9 @@ async function draw(d: PreviewImageData, withImages: boolean): Promise<ImageResp
   const emblem = d.leagueLogo ? images[d.leagueLogo] : undefined;
   const home = latinSafe(shortTeamName(d.home));
   const away = latinSafe(shortTeamName(d.away));
-  const [ph, pd, pa] = d.pct;
-  const seg = (w: number, bg: string, label: string, dark = false) => (
-    <div style={{ display: "flex", alignItems: "center", justifyContent: "center", width: `${Math.max(w, 8)}%`, height: 46, background: bg, fontFamily: "Oswald", fontWeight: 700, fontSize: 26, color: dark ? "#0b1220" : "#ffffff" }}>{label}</div>
-  );
+  const [rh, ra] = d.ratings;
+  const total = Math.max(1, rh + ra);
+  const wh = Math.round((rh / total) * 100);
   return new ImageResponse(
     (
       <div style={{ position: "relative", width: "100%", height: "100%", display: "flex", flexDirection: "column", overflow: "hidden", fontFamily: "Inter", background: "linear-gradient(150deg, #0a1424 0%, #0d2a2c 55%, #0e3a2b 100%)" }}>
@@ -61,7 +59,7 @@ async function draw(d: PreviewImageData, withImages: boolean): Promise<ImageResp
           <div style={{ display: "flex", flexDirection: "column", alignItems: "center" }}>
             <div style={{ display: "flex", fontFamily: "Oswald", fontWeight: 700, fontSize: 84, lineHeight: 1, color: GOLD }}>{d.time || "VS"}</div>
             <div style={{ display: "flex", marginTop: 8, fontFamily: "Inter", fontWeight: 500, fontSize: 24, color: "rgba(255,255,255,0.75)" }}>{formatDate(d.date).replace(/\s+\d{4}$/, "")}</div>
-            <div style={{ display: "flex", marginTop: 14, padding: "4px 18px", borderRadius: 999, background: "rgba(255,255,255,0.1)", border: "1px solid rgba(255,255,255,0.16)", fontFamily: "Inter", fontWeight: 700, fontSize: 21, color: MINT }}>{`Prognoz: ${d.likely}`}</div>
+            <div style={{ display: "flex", marginTop: 14, padding: "4px 18px", borderRadius: 999, background: "rgba(255,255,255,0.1)", border: "1px solid rgba(255,255,255,0.16)", fontFamily: "Inter", fontWeight: 700, fontSize: 21, color: MINT }}>Hisobni toping!</div>
           </div>
           <div style={{ display: "flex", flexDirection: "column", alignItems: "center", width: 360 }}>
             <Crest src={d.awayLogo} name={away} size={150} images={images} />
@@ -71,14 +69,13 @@ async function draw(d: PreviewImageData, withImages: boolean): Promise<ImageResp
 
         <div style={{ display: "flex", flexDirection: "column", padding: "22px 70px 0 70px" }}>
           <div style={{ display: "flex", width: "100%", borderRadius: 12, overflow: "hidden" }}>
-            {seg(ph, "#2fa866", `${ph}%`)}
-            {seg(pd, "#c9d1da", `${pd}%`, true)}
-            {seg(pa, "#2B6CB0", `${pa}%`)}
+            <div style={{ display: "flex", alignItems: "center", justifyContent: "flex-start", paddingLeft: 18, width: `${Math.min(Math.max(wh, 15), 85)}%`, height: 46, background: "#2fa866", fontFamily: "Oswald", fontWeight: 700, fontSize: 26, color: "#ffffff" }}>{rh}</div>
+            <div style={{ display: "flex", alignItems: "center", justifyContent: "flex-end", paddingRight: 18, flex: 1, height: 46, background: "#2B6CB0", fontFamily: "Oswald", fontWeight: 700, fontSize: 26, color: "#ffffff" }}>{ra}</div>
           </div>
           <div style={{ display: "flex", justifyContent: "space-between", marginTop: 8, fontFamily: "Inter", fontWeight: 500, fontSize: 20, color: "rgba(255,255,255,0.7)" }}>
-            <span>{`${cut(home, 14)} g'alabasi`}</span>
-            <span>Durang</span>
-            <span>{`${cut(away, 14)} g'alabasi`}</span>
+            <span>{cut(home, 16)}</span>
+            <span>Maydon reytingi (100 ball)</span>
+            <span>{cut(away, 16)}</span>
           </div>
         </div>
 
