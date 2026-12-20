@@ -74,21 +74,21 @@ export default async function HomePage() {
         <h1 id="tahririyat" className="section-title mb-5">
           Tahririyat tanlovi <span aria-hidden="true">⭐</span>
         </h1>
-        <div className="grid gap-8 lg:grid-cols-3">
+        <div className="grid gap-8 lg:grid-cols-3 lg:items-start">
           <CoverPanel
             image={lead.image}
             color={leadCat?.color ?? "#1B8A4B"}
             className="lg:col-span-2"
             sizes="(min-width: 1024px) 66vw, 100vw"
           >
-            <div className="flex min-h-[360px] flex-col justify-end p-6 sm:min-h-[460px] sm:p-10">
+            <div className="flex min-h-[320px] flex-col justify-end p-6 sm:min-h-[420px] sm:p-9">
               <span
                 className="mb-4 inline-block w-fit rounded-full px-3 py-1 text-xs font-bold uppercase tracking-wide text-white"
                 style={{ backgroundColor: leadCat?.color ?? "#1B8A4B" }}
               >
                 {leadCat?.name}
               </span>
-              <h2 className="text-3xl font-bold leading-[1.1] text-white sm:text-5xl">
+              <h2 className="line-clamp-4 text-2xl font-bold leading-[1.12] text-white sm:text-4xl">
                 <Link
                   href={`/yangilik/${lead.slug}`}
                   className="after:absolute after:inset-0 group-hover:underline group-hover:decoration-[3px] group-hover:underline-offset-8"
@@ -97,7 +97,7 @@ export default async function HomePage() {
                 </Link>
               </h2>
               {lead.excerpt && (
-                <p className="mt-4 max-w-2xl text-base leading-relaxed text-white/90 sm:text-lg">{lead.excerpt}</p>
+                <p className="mt-3 line-clamp-2 max-w-2xl text-base leading-relaxed text-white/90 sm:text-lg">{lead.excerpt}</p>
               )}
               <p className="mt-4 text-sm text-white/80">{formatDate(lead.date)}</p>
             </div>
