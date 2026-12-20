@@ -11,6 +11,7 @@ import { fetchLeagueStandings, fetchRecentMatchesAllLeagues } from "@/lib/footba
 import { runMatchArticles } from "@/lib/auto-article";
 import { runDailyDigest } from "@/lib/daily-digest";
 import { runRoundReports } from "@/lib/round-report";
+import { runMatchPreviews } from "@/lib/match-preview";
 import { getStandings, saveStandings, upsertMatches } from "@/lib/league-store";
 import { FOOTBALL_LEAGUES } from "@/lib/sports-api";
 
@@ -64,6 +65,8 @@ export async function GET(req: Request) {
   // Tugagan turlar uchun maqola va kun natijalari (Telegram, bitta xabar)
   const rounds = await runRoundReports({ maxNew: 3 }).catch(() => null);
   if (rounds) report["turlar"] = `${rounds.created.length} ta tur maqolasi${rounds.skipped ? ` (${rounds.skipped})` : ""}`;
+  const previews = await runMatchPreviews({ maxNew: 2 }).catch(() => null);
+  if (previews) report["oldindan-tahlil"] = `${previews.created.length} ta maqola${previews.skipped ? ` (${previews.skipped})` : ""}`;
   const digest = await runDailyDigest().catch(() => null);
   if (digest) report["kun-natijalari"] = `${digest.posted} ta xabar${digest.skipped ? ` (${digest.skipped})` : ""}`;
 
