@@ -185,11 +185,11 @@ O'zbekiston Superligasi va Yevropa Ligasi uchun (football-data.org bermaydi) jad
 ### Dizayn va yangi bo'limlar
 
 - **Bugungi o'yinlar lentasi** hamma sahifada header tagida: jonli hisob (har daqiqada o'zi yangilanadi), vaqt va natijalar.
-- **Telefonda pastki menyu** (Bosh, O'yinlar, Bashorat, Qidiruv, Profil), sticky header, sarlavhalar uchun Oswald shrifti (kirillni ham qo'llaydi).
+- **Telefonda pastki menyu** (Bosh, O'yinlar, Hisobni top, Qidiruv, Profil), sticky header, sarlavhalar uchun Oswald shrifti (kirillni ham qo'llaydi).
 - **Lotin / Кирилл tugmasi** (headerda): sayt matnini brauzerda kirill yozuviga o'giradi (`lib/translit.ts`, `lib/script-dom.ts`). Tanlov
   brauzerda eslab qolinadi, qidiruv kirillda yozilgan so'rovni ham tushunadi. Xorijiy ismlar (masalan City) har doim ham aniq o'girilmasligi mumkin.
-- **Bashorat o'yini** (`/bashorat`): aniq hisob - 3 ochko, to'g'ri natija - 1 ochko; bashorat o'yin boshlanguncha o'zgartiriladi;
-  "Mening bashoratlarim" va umumiy / oylik reyting. Ochkolar o'yin natijalaridan har safar hisoblanadi.
+- **Hisobni top o'yini** (`/hisobni-top`): aniq hisob - 5 ochko, natija va to'plar farqi - 3, to'g'ri natija - 2, bir jamoa to'plari - 1; hisob o'yin boshlanguncha o'zgartiriladi;
+  "Mening hisoblarim", umumiy / oylik / haftalik reyting va admin aksiyalari (ochko x2, x3). Ochkolar o'yin natijalaridan har safar hisoblanadi.
 - **Telegram kanalga avto-post:** Vercel'da `TELEGRAM_BOT_TOKEN` (@BotFather'dan) va `TELEGRAM_CHANNEL_ID` (`@kanal_nomi` yoki `-100...`) qo'shing,
   botni kanalga **admin** qiling. Maqola formasidagi «Telegram kanalga yuborish» belgilansa, maqola chop etilganda kanalga rasm, sarlavha
   va havola bilan joylanadi (bir marta). Ro'yxatdan qayta yuborish ham mumkin.

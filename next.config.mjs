@@ -6,6 +6,8 @@ const nextConfig = {
   async redirects() {
     const main = "https://maydonnews.uz";
     return [
+      // Eski "Bashorat" manzili yangi nomga o'tadi
+      { source: "/bashorat", destination: "/hisobni-top", permanent: true },
       {
         source: "/:path((?!api/cron).*)",
         has: [{ type: "host", value: ".*\\.vercel\\.app" }],
