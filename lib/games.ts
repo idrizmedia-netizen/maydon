@@ -19,6 +19,7 @@ export type Game = {
   league?: string; // masalan "Premier Liga", "Chempionlar Ligasi" - avtomatik yuklashda to'ldiriladi
   logo1?: string | null; // jamoa logotipi (football-data.org'dan, aniq)
   logo2?: string | null;
+  round?: number | null; // chempionat turi (football-data'dan), masalan 16
 };
 
 const gamesKey = (date: string) => `games:h:${date}`;

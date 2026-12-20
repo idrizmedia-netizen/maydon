@@ -15,7 +15,8 @@ import { latinSafe, shortTeamName } from "./team-name";
 import { isUzbekPlayer } from "./uz-players";
 
 const PITCH_W = WIDTH - 80; // 1000
-const PITCH_H = 1040;
+const SINGLE_H = 1040; // bitta jamoa: maydon balandligi
+const PAIR_H = 1240; // ikki jamoa (rasmli belgilar sig'ishi uchun balandroq)
 
 export type Fixture = { home: { name: string; logo: string | null }; away: { name: string; logo: string | null } };
 export type LineupImageData = {
@@ -39,7 +40,8 @@ export async function prepareLineupImage(
   focus: "home" | "away",
   leagueLogo: string | null
 ): Promise<LineupImageData> {
-  const images = await prefetchImages([leagueLogo ?? "", fixture.home.logo ?? "", fixture.away.logo ?? "", lineups.home?.logo ?? "", lineups.away?.logo ?? ""]);
+  const photos = [lineups.home, lineups.away].flatMap((l) => (l ? l.players.map((p) => p.photo ?? "") : []));
+  const images = await prefetchImages([leagueLogo ?? "", fixture.home.logo ?? "", fixture.away.logo ?? "", lineups.home?.logo ?? "", lineups.away?.logo ?? "", ...photos]);
   return { def, kickoff, fixture, home: lineups.home, away: lineups.away, mode, focus, leagueLogo, images };
 }
 
@@ -107,17 +109,17 @@ function colorsOf(d: LineupImageData): { home: string; away: string } {
 
 /* ---------- Maydon ---------- */
 
-function Pitch() {
+function Pitch({ H }: { H: number }) {
   const line = "rgba(255,255,255,0.7)";
   const stripes = Array.from({ length: 10 }, (_, i) => i);
   return (
-    <div style={{ position: "absolute", left: 0, top: 0, width: PITCH_W, height: PITCH_H, display: "flex", background: "linear-gradient(180deg, #1f8a4e 0%, #197a43 100%)" }}>
+    <div style={{ position: "absolute", left: 0, top: 0, width: PITCH_W, height: H, display: "flex", background: "linear-gradient(180deg, #1f8a4e 0%, #197a43 100%)" }}>
       {stripes.map((i) => (
-        <div key={i} style={{ position: "absolute", left: 0, top: (i * PITCH_H) / 10, width: PITCH_W, height: PITCH_H / 10, display: "flex", background: i % 2 === 0 ? "rgba(255,255,255,0.05)" : "rgba(0,0,0,0.05)" }} />
+        <div key={i} style={{ position: "absolute", left: 0, top: (i * H) / 10, width: PITCH_W, height: H / 10, display: "flex", background: i % 2 === 0 ? "rgba(255,255,255,0.05)" : "rgba(0,0,0,0.05)" }} />
       ))}
-      <div style={{ position: "absolute", left: 0, top: PITCH_H / 2 - 2, width: PITCH_W, height: 4, display: "flex", background: line }} />
-      <div style={{ position: "absolute", left: PITCH_W / 2 - 110, top: PITCH_H / 2 - 110, width: 220, height: 220, borderRadius: 110, border: `4px solid ${line}`, display: "flex" }} />
-      <div style={{ position: "absolute", left: PITCH_W / 2 - 8, top: PITCH_H / 2 - 8, width: 16, height: 16, borderRadius: 8, display: "flex", background: line }} />
+      <div style={{ position: "absolute", left: 0, top: H / 2 - 2, width: PITCH_W, height: 4, display: "flex", background: line }} />
+      <div style={{ position: "absolute", left: PITCH_W / 2 - 110, top: H / 2 - 110, width: 220, height: 220, borderRadius: 110, border: `4px solid ${line}`, display: "flex" }} />
+      <div style={{ position: "absolute", left: PITCH_W / 2 - 8, top: H / 2 - 8, width: 16, height: 16, borderRadius: 8, display: "flex", background: line }} />
       {/* Jarima maydonchalari */}
       <div style={{ position: "absolute", left: 220, top: 0, width: 560, height: 168, borderLeft: `4px solid ${line}`, borderRight: `4px solid ${line}`, borderBottom: `4px solid ${line}`, display: "flex" }} />
       <div style={{ position: "absolute", left: 360, top: 0, width: 280, height: 66, borderLeft: `4px solid ${line}`, borderRight: `4px solid ${line}`, borderBottom: `4px solid ${line}`, display: "flex" }} />
@@ -127,24 +129,38 @@ function Pitch() {
   );
 }
 
-function Marker({ pl, cx, cy, color, big }: { pl: Placed; cx: number; cy: number; color: string; big: boolean }) {
-  const r = big ? 33 : 28;
+// Futbolchi belgisi: rasmi bo'lsa romb (olmos) shaklidagi ramkada, bo'lmasa shu shakldagi ramkada forma raqami.
+function Marker({ pl, cx, cy, color, big, photo }: { pl: Placed; cx: number; cy: number; color: string; big: boolean; photo?: string }) {
+  const S = big ? 66 : 46; // romb tomoni
+  const box = Math.round(S * 1.42); // romb diagonali (ramka kengligi)
   const name = cut(latinSafe(surname(pl.p.name)).replace(/\s*(Junior|Jr\.?)$/i, " Jr"), big ? 16 : 15);
   const dark = lum(color) > 0.72;
+  const ring = pl.uz ? GOLD : "#ffffff";
   return (
-    <div style={{ position: "absolute", left: cx - 100, top: cy - r, width: 200, height: r * 2 + 40, display: "flex", flexDirection: "column", alignItems: "center" }}>
-      <div style={{ position: "relative", display: "flex", alignItems: "center", justifyContent: "center", width: r * 2, height: r * 2, borderRadius: r, background: color, border: `${pl.uz ? 5 : 3}px solid ${pl.uz ? GOLD : "#ffffff"}`, fontFamily: "Oswald", fontWeight: 700, fontSize: big ? 32 : 28, color: dark ? "#0b1220" : "#ffffff" }}>
-        {pl.p.jersey || "-"}
+    <div style={{ position: "absolute", left: cx - 100, top: cy - box / 2, width: 200, height: box + 42, display: "flex", flexDirection: "column", alignItems: "center" }}>
+      <div style={{ position: "relative", display: "flex", alignItems: "center", justifyContent: "center", width: box, height: box }}>
+        <div style={{ display: "flex", width: S, height: S, transform: "rotate(45deg)", overflow: "hidden", borderRadius: 7, border: `${pl.uz ? 4 : 3}px solid ${ring}`, background: color }}>
+          {photo ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src={photo} alt="" width={Math.round(S * 1.5)} height={Math.round(S * 1.5)} style={{ width: Math.round(S * 1.5), height: Math.round(S * 1.5), marginLeft: -Math.round(S * 0.25), marginTop: -Math.round(S * 0.22), transform: "rotate(-45deg)", objectFit: "cover" }} />
+          ) : (
+            <div style={{ display: "flex", alignItems: "center", justifyContent: "center", width: "100%", height: "100%", transform: "rotate(-45deg)", fontFamily: "Oswald", fontWeight: 700, fontSize: big ? 32 : 28, color: dark ? "#0b1220" : "#ffffff" }}>{pl.p.jersey || "-"}</div>
+          )}
+        </div>
+        {photo ? (
+          <div style={{ position: "absolute", left: box / 2 - S / 2 - 16, top: box - 26, display: "flex", alignItems: "center", justifyContent: "center", minWidth: 28, height: 28, padding: "0 6px", borderRadius: 14, background: color, border: "2px solid #ffffff", fontFamily: "Oswald", fontWeight: 700, fontSize: 18, color: dark ? "#0b1220" : "#ffffff" }}>{pl.p.jersey || "-"}</div>
+        ) : null}
         {pl.uz ? (
-          <div style={{ position: "absolute", right: -16, top: -12, display: "flex", padding: "1px 7px", borderRadius: 8, background: GOLD, fontFamily: "Oswald", fontWeight: 700, fontSize: 16, color: "#10200f" }}>UZ</div>
+          <div style={{ position: "absolute", right: box / 2 - S / 2 - 18, top: 0, display: "flex", padding: "1px 7px", borderRadius: 8, background: GOLD, fontFamily: "Oswald", fontWeight: 700, fontSize: 16, color: "#10200f" }}>UZ</div>
         ) : null}
       </div>
-      <div style={{ display: "flex", marginTop: 5, padding: "2px 12px", borderRadius: 10, background: pl.uz ? GOLD : "rgba(6,12,22,0.78)", fontFamily: "Inter", fontWeight: 700, fontSize: big ? 25 : 22, color: pl.uz ? "#10200f" : "#ffffff", whiteSpace: "nowrap" }}>{name}</div>
+      <div style={{ display: "flex", marginTop: 4, padding: "2px 12px", borderRadius: 10, background: pl.uz ? GOLD : "rgba(6,12,22,0.78)", fontFamily: "Inter", fontWeight: 700, fontSize: big ? 25 : 21, color: pl.uz ? "#10200f" : "#ffffff", whiteSpace: "nowrap" }}>{name}</div>
     </div>
   );
 }
 
-function Markers({ d }: { d: LineupImageData }) {
+function Markers({ d, images }: { d: LineupImageData; images: ImagesMap }) {
+  const H = d.mode === "single" ? SINGLE_H : PAIR_H;
   const col = colorsOf(d);
   if (d.mode === "single") {
     const l = d.focus === "home" ? d.home : d.away;
@@ -154,19 +170,19 @@ function Markers({ d }: { d: LineupImageData }) {
     return (
       <>
         {placed.map((pl, i) => (
-          <Marker key={i} pl={pl} cx={pl.x * PITCH_W} cy={PITCH_H - (112 + pl.depth * (PITCH_H - 112 - 110))} color={color} big />
+          <Marker key={i} pl={pl} cx={pl.x * PITCH_W} cy={H - (112 + pl.depth * (H - 112 - 110))} color={color} big photo={pl.p.photo ? images[pl.p.photo] : undefined} />
         ))}
       </>
     );
   }
-  const half = PITCH_H / 2;
+  const half = H / 2;
   return (
     <>
       {d.home
-        ? layout(d.home).map((pl, i) => <Marker key={`h${i}`} pl={pl} cx={pl.x * PITCH_W} cy={PITCH_H - (100 + pl.depth * (half - 100 - 100))} color={col.home} big={false} />)
+        ? layout(d.home).map((pl, i) => <Marker key={`h${i}`} pl={pl} cx={pl.x * PITCH_W} cy={H - (100 + pl.depth * (half - 100 - 100))} color={col.home} big={false} photo={pl.p.photo ? images[pl.p.photo] : undefined} />)
         : null}
       {d.away
-        ? layout(d.away).map((pl, i) => <Marker key={`a${i}`} pl={pl} cx={(1 - pl.x) * PITCH_W} cy={62 + pl.depth * (half - 62 - 96)} color={col.away} big={false} />)
+        ? layout(d.away).map((pl, i) => <Marker key={`a${i}`} pl={pl} cx={(1 - pl.x) * PITCH_W} cy={62 + pl.depth * (half - 62 - 96)} color={col.away} big={false} photo={pl.p.photo ? images[pl.p.photo] : undefined} />)
         : null}
     </>
   );
@@ -190,7 +206,8 @@ async function draw(d: LineupImageData, withImages: boolean): Promise<ImageRespo
     .filter((p) => isUzbekPlayer(p.name))
     .map((p) => latinSafe(surname(p.name)));
   const uzLine = uzNames.length ? `O'zbek futbolchisi: ${uzNames.join(", ")}` : "";
-  const height = 48 + 64 + 26 + 92 + 18 + 84 + (uzLine ? 66 : 20) + PITCH_H + 30 + 112 + 44;
+  const H = single ? SINGLE_H : PAIR_H;
+  const height = 48 + 64 + 26 + 92 + 18 + 84 + (uzLine ? 66 : 20) + H + 30 + 112 + 44;
   const focusName = d.focus === "home" ? homeName : awayName;
   const oppName = d.focus === "home" ? awayName : homeName;
 
@@ -248,9 +265,9 @@ async function draw(d: LineupImageData, withImages: boolean): Promise<ImageRespo
         <div style={{ display: "flex", height: uzLine ? 12 : 0, flexShrink: 0 }} />
 
         {/* Maydon */}
-        <div style={{ position: "relative", display: "flex", width: PITCH_W, height: PITCH_H, flexShrink: 0, borderRadius: 22, border: "4px solid rgba(255,255,255,0.75)", overflow: "hidden" }}>
-          <Pitch />
-          <Markers d={d} />
+        <div style={{ position: "relative", display: "flex", width: PITCH_W, height: H, flexShrink: 0, borderRadius: 22, border: "4px solid rgba(255,255,255,0.75)", overflow: "hidden" }}>
+          <Pitch H={H} />
+          <Markers d={d} images={images} />
           {single ? (
             <div style={{ position: "absolute", left: 24, top: 20, display: "flex", padding: "6px 18px", borderRadius: 999, background: "rgba(6,12,22,0.7)", fontFamily: "Inter", fontWeight: 700, fontSize: 22, color: "#ffffff" }}>{`${cut(focusName, 16)}  ·  raqib: ${cut(oppName, 16)}`}</div>
           ) : null}

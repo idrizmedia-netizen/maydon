@@ -29,6 +29,7 @@ import { fetchEspnStandings } from "./espn";
 import { getLeagueLogos, getTsdbLeagueMeta, saveScorers, saveStandings, upsertMatches, type LeagueMatch } from "./league-store";
 import { runMatchArticles } from "./auto-article";
 import { runDailyDigest } from "./daily-digest";
+import { runMatchPreviews } from "./match-preview";
 import { runRoundReports } from "./round-report";
 import { ensureLeagueLogos } from "./league-logos";
 import { FOOTBALL_LEAGUES, type FetchedGame } from "./sports-api";
@@ -214,6 +215,12 @@ export async function syncDailyDigest(): Promise<boolean> {
   return (await runDailyDigest()).posted > 0;
 }
 
+// Eng kuchli o'yinlar oldidan tahlil maqolalari. 20 daqiqada bir tekshiriladi.
+export async function syncMatchPreviews(): Promise<boolean> {
+  if (!(await lock("previews", 20 * 60))) return false;
+  return (await runMatchPreviews({ maxNew: 1 })).created.length > 0;
+}
+
 // Tur yakunlanganda alohida maqola. 10 daqiqada bir tekshiriladi.
 export async function syncRoundReports(): Promise<boolean> {
   if (!(await lock("rounds", 10 * 60))) return false;
@@ -263,7 +270,7 @@ export async function runAutoSync(): Promise<void> {
   await Promise.allSettled([syncFootballData(), syncOpenSports()]);
   await Promise.allSettled([syncStandings(), syncScorers(), syncTsdbTables(), syncLogos()]);
   // O'yinlar yangilangandan keyin: tugaganlar uchun maqola
-  await Promise.allSettled([syncLineups(), syncMatchArticles(), syncDailyDigest(), syncRoundReports(), syncBackfill(), syncPurgeOldSports()]);
+  await Promise.allSettled([syncLineups(), syncMatchArticles(), syncDailyDigest(), syncRoundReports(), syncMatchPreviews(), syncBackfill(), syncPurgeOldSports()]);
 }
 
 // Sahifa ichidan chaqiriladi: javob yuborilgandan keyin yangilashni ishga tushiradi.

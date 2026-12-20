@@ -269,7 +269,7 @@ export async function fetchEspnStandings(slug: string): Promise<{ ok: true; tabl
 
 /* ---------- Asosiy tarkiblar (o'yindan oldin) ---------- */
 
-export type LineupPlayer = { name: string; jersey: string; pos: string };
+export type LineupPlayer = { name: string; jersey: string; pos: string; photo?: string | null };
 export type TeamLineup = { side: "home" | "away"; team: string; logo: string | null; color: string | null; formation: string | null; players: LineupPlayer[] };
 
 type SummaryJson = {
@@ -281,7 +281,7 @@ type SummaryJson = {
       starter?: boolean;
       jersey?: string | number;
       formationPlace?: string | number;
-      athlete?: { displayName?: string; shortName?: string; fullName?: string };
+      athlete?: { id?: string | number; displayName?: string; shortName?: string; fullName?: string; headshot?: { href?: string } };
       position?: { abbreviation?: string };
     }[];
   }[];
@@ -310,6 +310,12 @@ export async function fetchEspnLineupsPartial(slug: string, eventId: string): Pr
         name: p.athlete?.displayName ?? p.athlete?.fullName ?? p.athlete?.shortName ?? "?",
         jersey: p.jersey !== undefined && p.jersey !== null ? String(p.jersey) : "",
         pos: p.position?.abbreviation ?? "",
+        // Futbolchi rasmi: ESPN bergan manzil, bo'lmasa ESPN'ning standart rasm manzili (topilmasa, tarkib rasmida raqam chiqadi)
+        photo: p.athlete?.headshot?.href?.startsWith("https://")
+          ? p.athlete.headshot.href
+          : p.athlete?.id !== undefined
+          ? `https://a.espncdn.com/i/headshots/soccer/players/full/${p.athlete.id}.png`
+          : null,
       })),
     });
   }

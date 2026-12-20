@@ -18,7 +18,7 @@ function pick<T>(key: string, list: T[], salt = 0): T {
 
 const FORM_WORD: Record<string, string> = { W: "g'alaba", D: "durang", L: "mag'lubiyat" };
 
-function formText(row: StandingRow | null): string | null {
+export function formText(row: StandingRow | null): string | null {
   const f = (row?.form ?? "").split(",").filter(Boolean).slice(-5);
   if (f.length < 3) return null;
   const parts = (["W", "D", "L"] as const).map((k) => [k, f.filter((x) => x === k).length] as const).filter(([, n]) => n > 0);
@@ -26,7 +26,7 @@ function formText(row: StandingRow | null): string | null {
 }
 
 // "«Arsenal» Angliya - Premier Liga jadvalida 1-o'rinda (35 ochko; 15 o'yinda 11 g'alaba, 2 durang, 2 mag'lubiyat; to'plar farqi +20)"
-function standingText(name: string, rt: TeamRating): string {
+export function standingText(name: string, rt: TeamRating): string {
   const n = q(shortTeamName(name));
   if (rt.row && rt.pos && rt.leagueLabel) {
     const r = rt.row;

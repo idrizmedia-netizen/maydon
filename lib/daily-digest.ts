@@ -9,12 +9,10 @@
 
 import { isOn } from "./auto-config";
 import { dateTashkent, formatDate } from "./format";
-import { getGames, type Game } from "./games";
 import { gamesTitle, offsetOf, prepareImagesFor, renderGamesPng } from "./games-image";
 import { kvDel, kvGet, kvIncrEx, kvMode } from "./kv";
-import { FOOTBALL_LEAGUES, type LeagueDef } from "./sports-api";
 import { shortTeamName } from "./team-name";
-import { decidePost, matchImportance, rateTeam } from "./team-rating";
+import { pickImportantGames, type Picked } from "./important-games";
 import { channelLink, dayUrl, sendPhotoUpload } from "./telegram-games";
 import { cleanChannelId, telegramConfigured } from "./telegram";
 
@@ -26,24 +24,7 @@ const q = (s: string) => `«${s}»`;
 
 export type DigestResult = { posted: number; dates: string[]; errors: string[]; skipped?: string };
 
-type Picked = { game: Game; def: LeagueDef; importance: number };
-
-const defOf = (label?: string): LeagueDef | undefined => FOOTBALL_LEAGUES.find((l) => l.label === label);
 const kickoffMs = (date: string, time: string) => (/^\d{1,2}:\d{2}$/.test(time) ? Date.parse(`${date}T${time.padStart(5, "0")}:00+05:00`) : NaN);
-
-// Kunning "muhim" o'yinlarini tanlaydi (tugaganlar ham, tugamaganlar ham: tugamaganlarni kutish uchun).
-export async function pickDigestGames(date: string): Promise<Picked[]> {
-  const games = await getGames(date).catch(() => []);
-  const picked: Picked[] = [];
-  for (const g of games) {
-    const def = defOf(g.league);
-    if (!def) continue;
-    const [rh, ra] = await Promise.all([rateTeam(g.team1, def), rateTeam(g.team2, def)]);
-    if (!decidePost(def, rh, ra, true).post) continue;
-    picked.push({ game: g, def, importance: matchImportance(def, rh, ra) });
-  }
-  return picked.sort((a, b) => b.importance - a.importance);
-}
 
 function captionFor(title: string, date: string, shown: Picked[], total: number, goals: number, url: string): string {
   const head = `📊 <b>${esc(title)}</b>\n${esc(formatDate(date))}`;
@@ -72,7 +53,7 @@ export async function runDailyDigest(): Promise<DigestResult> {
   const link = channelLink();
   for (const date of [dateTashkent(-1), dateTashkent(0)]) {
     if ((await kvGet(claimKey(date), { fresh: true }).catch(() => null)) !== null) continue;
-    const picked = await pickDigestGames(date);
+    const picked = await pickImportantGames(date);
     if (picked.length === 0) continue;
 
     const finished = picked.filter((p) => p.game.status === "tugadi" && p.game.score1 !== null && p.game.score2 !== null);

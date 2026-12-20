@@ -1,5 +1,6 @@
 // Bashorat o'yini: foydalanuvchilar yaqin o'yinlarning hisobini bashorat qiladi.
-// Ochko: aniq hisob - 3, to'g'ri natija (g'alaba/durang) - 1, noto'g'ri - 0.
+// Ochko (aniqroq hisob): aniq hisob - 5; to'g'ri natija va to'plar farqi - 3; faqat to'g'ri natija (g'alaba/durang) - 2;
+// natija noto'g'ri, lekin bir jamoaning to'plari to'g'ri - 1; qolgani - 0. Aksiya (lib/promos.ts) bo'lsa, ochko ko'paytiriladi.
 // Bashorat faqat o'yin boshlanishidan OLDIN qabul qilinadi va shu vaqtgacha o'zgartirilishi mumkin.
 //
 // Saqlash:
@@ -9,6 +10,7 @@
 
 import { kvHgetall, kvHset, kvSadd, kvSmembers } from "./kv";
 import { getUserById } from "./users";
+import { covers, multiplierFor, type Promo } from "./promos";
 import type { LeagueBundle } from "./team-data";
 import type { LeagueMatch } from "./league-store";
 
@@ -31,11 +33,23 @@ export function isOpen(m: LeagueMatch, now = Date.now()): boolean {
 
 const outcome = (a: number, b: number) => Math.sign(a - b);
 
-// O'yin tugagan bo'lsa ochko (0, 1 yoki 3), tugamagan bo'lsa null
-export function pointsFor(p: Pick<Prediction, "a" | "b">, m: Pick<LeagueMatch, "status" | "score1" | "score2">): number | null {
+export type PointsInfo = { base: number; label: string };
+
+// Asosiy ochko (aksiyasiz). O'yin tugamagan bo'lsa null.
+export function pointsInfo(p: Pick<Prediction, "a" | "b">, m: Pick<LeagueMatch, "status" | "score1" | "score2">): PointsInfo | null {
   if (m.status !== "tugadi" || m.score1 === null || m.score2 === null) return null;
-  if (p.a === m.score1 && p.b === m.score2) return 3;
-  return outcome(p.a, p.b) === outcome(m.score1, m.score2) ? 1 : 0;
+  if (p.a === m.score1 && p.b === m.score2) return { base: 5, label: "Aniq hisob" };
+  if (outcome(p.a, p.b) === outcome(m.score1, m.score2)) {
+    return p.a - p.b === m.score1 - m.score2 ? { base: 3, label: "Natija va to'plar farqi" } : { base: 2, label: "To'g'ri natija" };
+  }
+  if (p.a === m.score1 || p.b === m.score2) return { base: 1, label: "Bir jamoa to'plari" };
+  return { base: 0, label: "Topilmadi" };
+}
+
+// O'yin tugagan bo'lsa ochko (aksiya ko'paytirgichi bilan), tugamagan bo'lsa null
+export function pointsFor(p: Pick<Prediction, "a" | "b">, m: Pick<LeagueMatch, "status" | "score1" | "score2">, mult = 1): number | null {
+  const info = pointsInfo(p, m);
+  return info === null ? null : Math.round(info.base * mult * 10) / 10;
 }
 
 export function findMatch(bundles: LeagueBundle[], matchId: string): { match: LeagueMatch; league: string } | null {
@@ -72,32 +86,41 @@ export async function savePrediction(userId: string, matchId: string, league: st
   await kvSadd(USERS_SET, [userId]);
 }
 
-export type MyPredictionRow = { matchId: string; match: LeagueMatch | null; pred: Prediction; points: number | null };
+export type MyPredictionRow = { matchId: string; match: LeagueMatch | null; pred: Prediction; points: number | null; mult: number; label: string | null };
 
-export function myRows(preds: Record<string, Prediction>, bundles: LeagueBundle[]): MyPredictionRow[] {
+export function myRows(preds: Record<string, Prediction>, bundles: LeagueBundle[], promos: Promo[] = []): MyPredictionRow[] {
   const rows = Object.entries(preds).map(([matchId, pred]) => {
     const found = findMatch(bundles, matchId);
-    return { matchId, match: found?.match ?? null, pred, points: found ? pointsFor(pred, found.match) : null };
+    const mult = found ? multiplierFor(promos, found.match.date, found.league) : 1;
+    return { matchId, match: found?.match ?? null, pred, points: found ? pointsFor(pred, found.match, mult) : null, mult, label: found ? pointsInfo(pred, found.match)?.label ?? null : null };
   });
   return rows.sort((x, y) => (y.match ? kickoffMs(y.match) : y.pred.t) - (x.match ? kickoffMs(x.match) : x.pred.t));
 }
 
 export type Totals = { points: number; exact: number; correct: number; settled: number; total: number };
 
-export function totalsFor(preds: Record<string, Prediction>, bundles: LeagueBundle[], monthPrefix?: string): Totals {
+// Hisoblash oynasi: butun vaqt, oy (monthPrefix), davr (from/to) yoki aksiya (promo: shu aksiya davri va musobaqasi)
+export type Window = { monthPrefix?: string; from?: string; to?: string; promo?: Promo };
+
+export function totalsFor(preds: Record<string, Prediction>, bundles: LeagueBundle[], win: Window = {}, promos: Promo[] = []): Totals {
   const t: Totals = { points: 0, exact: 0, correct: 0, settled: 0, total: 0 };
   for (const [matchId, pred] of Object.entries(preds)) {
     const found = findMatch(bundles, matchId);
-    if (monthPrefix && !(found?.match.date ?? "").startsWith(monthPrefix)) continue;
+    const date = found?.match.date ?? "";
+    if (win.monthPrefix && !date.startsWith(win.monthPrefix)) continue;
+    if (win.from && date < win.from) continue;
+    if (win.to && date > win.to) continue;
+    if (win.promo && !(found && covers(win.promo, date, found.league))) continue;
     t.total++;
     if (!found) continue;
-    const pts = pointsFor(pred, found.match);
-    if (pts === null) continue;
+    const info = pointsInfo(pred, found.match);
+    if (info === null) continue;
     t.settled++;
-    t.points += pts;
-    if (pts === 3) t.exact++;
-    if (pts >= 1) t.correct++;
+    t.points += info.base * multiplierFor(promos, date, found.league);
+    if (info.base === 5) t.exact++;
+    if (info.base >= 2) t.correct++;
   }
+  t.points = Math.round(t.points * 10) / 10;
   return t;
 }
 
@@ -105,12 +128,11 @@ export type LeaderRow = Totals & { userId: string; nickname: string; avatar: str
 
 export async function getLeaderboard(
   bundles: LeagueBundle[],
-  opts: { monthPrefix?: string; limit?: number } = {}
+  opts: Window & { limit?: number; promos?: Promo[] } = {}
 ): Promise<LeaderRow[]> {
   const ids = (await kvSmembers(USERS_SET).catch(() => [] as string[])).slice(0, 500);
-  const all = await Promise.all(
-    ids.map(async (userId) => ({ userId, totals: totalsFor(await getUserPredictions(userId), bundles, opts.monthPrefix) }))
-  );
+  const win: Window = { monthPrefix: opts.monthPrefix, from: opts.from, to: opts.to, promo: opts.promo };
+  const all = await Promise.all(ids.map(async (userId) => ({ userId, totals: totalsFor(await getUserPredictions(userId), bundles, win, opts.promos ?? []) })));
   const ranked = all
     .filter((x) => x.totals.settled > 0)
     .sort((a, b) => b.totals.points - a.totals.points || b.totals.exact - a.totals.exact || a.totals.total - b.totals.total)

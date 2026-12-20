@@ -13,6 +13,7 @@ function same(a: Game, b: Partial<Game>): boolean {
     a.status === b.status &&
     a.time === (b.time ?? "") &&
     (a.league ?? "") === (b.league ?? "") &&
+    (b.round ? a.round === b.round : true) &&
     (b.logo1 ? a.logo1 === b.logo1 : true) &&
     (b.logo2 ? a.logo2 === b.logo2 : true)
   );
@@ -24,8 +25,8 @@ export async function upsertGames(category: string, fetched: FetchedGame[], date
   for (const g of fetched) {
     // API'ga xos qo'shimcha maydonlar (extId, utcDate...) o'yin yozuviga kirmaydi.
     const { extId, utcDate, matchday, stage, logo1, logo2, ...game } = g;
-    void extId; void utcDate; void matchday; void stage;
-    const data = { ...game, ...(logo1 ? { logo1 } : {}), ...(logo2 ? { logo2 } : {}), category };
+    void extId; void utcDate; void stage;
+    const data = { ...game, ...(logo1 ? { logo1 } : {}), ...(logo2 ? { logo2 } : {}), ...(matchday ? { round: matchday } : {}), category };
 
     const match = existing.find(
       (e) =>

@@ -12,7 +12,8 @@ import { dateTashkent, formatDate } from "./format";
 import { upsertGames } from "./game-sync";
 import { syncOpenLeaguesForDate } from "./game-sources";
 import { fetchRecentMatchesAllLeagues } from "./football-data";
-import { gamesTitle, prepareGamesImages, renderGamesPng, type ImageKind } from "./games-image";
+import { gamesTitle, prepareGamesImages, prepareImagesFor, renderGamesPng, type ImageKind } from "./games-image";
+import { pickImportantGames } from "./important-games";
 import { upsertMatches, type LeagueMatch } from "./league-store";
 import { FOOTBALL_LEAGUES, type FetchedGame, type LeagueKey } from "./sports-api";
 import { prepareLeagueImage, renderTablePng } from "./standings-image";
@@ -136,11 +137,12 @@ function precheck(): TgGamesResult | null {
   return null;
 }
 
-function buildCaption(title: string, date: string, url: string, link: string, partNo: number, partTotal: number): string {
+function buildCaption(title: string, date: string, url: string, link: string, partNo: number, partTotal: number, important = false): string {
   const suffix = partTotal > 1 ? ` (${partNo}/${partTotal})` : "";
   // "Bugungi/Ertangi o'yinlar" sarlavhasida sana yo'q, shuning uchun alohida qatorda yoziladi; "17 dekabr o'yinlari"da bor.
   const dateLine = /\d/.test(title) ? "" : `\n${esc(formatDate(date))}`;
   let text = `<b>${esc(title)}</b>${suffix}${dateLine}`;
+  if (important) text += `\n\n🔥 Eng kuchli va qiziqarli o'yinlar`;
   text += `\n\n🌐 Sayt: ${esc(url)}`;
   if (link) text += `\n📢 Kanal: ${esc(link)}`;
   return text;
@@ -153,7 +155,7 @@ function buildCaption(title: string, date: string, url: string, link: string, pa
 export async function postGamesToTelegram(
   offsets: number[],
   kind: ImageKind = "oyinlar",
-  opts: { sport?: string; sync?: boolean } = {}
+  opts: { sport?: string; sync?: boolean; all?: boolean } = {}
 ): Promise<TgGamesResult> {
   const sport = opts.sport ?? "all";
   const days: TgDayResult[] = [];
@@ -171,15 +173,18 @@ export async function postGamesToTelegram(
   for (const offset of list) {
     const date = dateTashkent(offset);
     const title = gamesTitle(offset, date, kind, sport);
-    const { parts, images } = await prepareGamesImages(date, kind, sport);
+    // "O'yinlar" rasmida hamma o'yin emas, faqat eng kuchli va qiziqarlilari (jamoalar reytingi bo'yicha, ko'pi bilan 12 ta).
+    // Natijalar va boshqa sportlar uchun, yoki opts.all bo'lsa, avvalgidek hammasi.
+    const important = kind === "oyinlar" && !opts.all && (sport === "futbol" || sport === "all") ? (await pickImportantGames(date)).slice(0, 12) : null;
+    const { parts, images } = important ? await prepareImagesFor(important.map((p) => p.game), kind, 12) : await prepareGamesImages(date, kind, sport);
     days.push({ date, title, games: parts.reduce((n, p) => n + p.games, 0), photos: 0 });
     const day = days[days.length - 1];
 
     for (let i = 0; i < parts.length; i++) {
       try {
-        const png = await renderGamesPng({ title, date, part: parts[i], partNo: i + 1, partTotal: parts.length, channelLink: link, images, kind });
+        const png = await renderGamesPng({ title, date, part: parts[i], partNo: i + 1, partTotal: parts.length, channelLink: link, images, kind, ...(important ? { subtitle: `${important.length} ta eng qiziqarli o'yin` } : {}) });
         const url = dayUrl(offset, date, sport);
-        const caption = buildCaption(title, date, url, link, i + 1, parts.length);
+        const caption = buildCaption(title, date, url, link, i + 1, parts.length, Boolean(important));
         const buttons = [{ text: "Saytda ko'rish →", url }, ...(link ? [{ text: "Kanalga obuna", url: link }] : [])];
         const res = await sendPhotoUpload(chat_id, png, caption, {
           inline_keyboard: [buttons],
