@@ -16,7 +16,13 @@ import { visitorId } from "@/lib/rate-limit";
 type Props = { params: Promise<{ slug: string }> };
 
 export async function generateStaticParams() {
-  return (await getAllArticles()).map((a) => ({ slug: a.slug }));
+  // Build paytida baza vaqtincha javob bermasa, deploy yiqilmasin: sahifalar birinchi so'rovda yaratiladi.
+  try {
+    return (await getAllArticles()).map((a) => ({ slug: a.slug }));
+  } catch (e) {
+    console.error("generateStaticParams: maqolalar ro'yxati olinmadi", e);
+    return [];
+  }
 }
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
