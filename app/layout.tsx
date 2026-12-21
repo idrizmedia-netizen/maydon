@@ -30,7 +30,7 @@ export const metadata: Metadata = {
   },
   description: siteConfig.description,
   applicationName: siteConfig.name,
-  keywords: ["Maydon News", "Maydon", "maydonnews.uz", "sport yangiliklari", "futbol yangiliklari", "O'zbekiston futboli", "Superliga", "Premier Liga", "La Liga", "Chempionlar Ligasi", "o'yin natijalari", "futbol jadvali"],
+  keywords: ["Maydon News", "Maydon", "maydonnews.uz", "futbol yangiliklari", "O'zbekiston futboli", "Superliga", "Premier Liga", "La Liga", "Chempionlar Ligasi", "o'yin natijalari", "futbol jadvali"],
   // Google Search Console tasdiqlash kodi (Vercel'da GOOGLE_SITE_VERIFICATION o'zgaruvchisi)
   verification: process.env.GOOGLE_SITE_VERIFICATION ? { google: process.env.GOOGLE_SITE_VERIFICATION } : undefined,
   alternates: { canonical: "/", types: { "application/rss+xml": "/feed.xml" } },
