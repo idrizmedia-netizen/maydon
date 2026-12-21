@@ -1,5 +1,6 @@
 // Ma'lumotlar ombori.
-//  - Vercel'da: Upstash Redis (KV_REST_API_URL va KV_REST_API_TOKEN o'zgaruvchilari orqali)
+//  - Vercel'da: Turso (TURSO_DATABASE_URL va TURSO_AUTH_TOKEN) yoki Upstash Redis (KV_REST_API_URL va
+//    KV_REST_API_TOKEN). Ikkalasi ham o'rnatilgan bo'lsa, Turso ishlatiladi.
 //  - Kompyuterda (npm run dev): oddiy fayl .data/store.json (hech narsa sozlash shart emas)
 //  - Vercel'da baza ulanmagan bo'lsa: faqat o'qish (yozish xato beradi)
 //
@@ -12,6 +13,7 @@
 
 import { promises as fs } from "node:fs";
 import path from "node:path";
+import * as T from "./kv-turso";
 
 export type KvMode = "redis" | "file" | "none";
 export const NOT_CONFIGURED = "STORAGE_NOT_CONFIGURED";
@@ -22,7 +24,17 @@ function redisConfig() {
   return url && token ? { url: url.replace(/\/$/, ""), token } : null;
 }
 
+// Ichki: aynan qaysi ombor ishlatiladi.
+function backend(): "turso" | "redis" | "file" | "none" {
+  if (T.tursoConfig()) return "turso";
+  if (redisConfig()) return "redis";
+  if (!process.env.VERCEL) return "file";
+  return "none";
+}
+
+// Tashqi: "redis" = masofaviy baza ulangan (Turso ham shunga kiradi) - admin sahifalari shunga qarab ishlaydi.
 export function kvMode(): KvMode {
+  if (T.tursoConfig()) return "redis";
   if (redisConfig()) return "redis";
   if (!process.env.VERCEL) return "file";
   return "none";
@@ -137,7 +149,8 @@ function fileTx<T>(fn: (data: Record<string, string>) => T | Promise<T>, write =
 /* ---------- Umumiy interfeys: oddiy kalit-qiymat ---------- */
 
 export async function kvGet(key: string, opts?: ReadOpts): Promise<string | null> {
-  const mode = kvMode();
+  const mode = backend();
+  if (backend() === "turso") return T.tGet(key, opts);
   if (mode === "redis") return redisGet(key, opts);
   if (mode === "file") return (await readFileStore())[key] ?? null;
   return null;
@@ -145,7 +158,8 @@ export async function kvGet(key: string, opts?: ReadOpts): Promise<string | null
 
 export async function kvMget(keys: string[], opts?: ReadOpts): Promise<(string | null)[]> {
   if (keys.length === 0) return [];
-  const mode = kvMode();
+  const mode = backend();
+  if (backend() === "turso") return T.tMget(keys, opts);
   if (mode === "redis") return redisMget(keys, opts);
   if (mode === "file") {
     const data = await readFileStore();
@@ -155,7 +169,8 @@ export async function kvMget(keys: string[], opts?: ReadOpts): Promise<(string |
 }
 
 export async function kvSet(key: string, value: string): Promise<void> {
-  const mode = kvMode();
+  const mode = backend();
+  if (backend() === "turso") return T.tSet(key, value);
   if (mode === "redis") {
     await redisExec(["SET", key, value]);
     return;
@@ -166,7 +181,8 @@ export async function kvSet(key: string, value: string): Promise<void> {
 
 // Faqat kalit hali yo'q bo'lsa yozadi. Yozilgan bo'lsa true, band bo'lsa false.
 export async function kvSetNx(key: string, value: string): Promise<boolean> {
-  const mode = kvMode();
+  const mode = backend();
+  if (backend() === "turso") return T.tSetNx(key, value);
   if (mode === "redis") return (await redisExec(["SET", key, value, "NX"])) === "OK";
   if (mode === "file") {
     return fileTx((data) => {
@@ -179,7 +195,8 @@ export async function kvSetNx(key: string, value: string): Promise<boolean> {
 }
 
 export async function kvDel(key: string): Promise<void> {
-  const mode = kvMode();
+  const mode = backend();
+  if (backend() === "turso") return T.tDel(key);
   if (mode === "redis") {
     await redisExec(["DEL", key]);
     return;
@@ -191,7 +208,8 @@ export async function kvDel(key: string): Promise<void> {
 // Sonni birga oshiradi va yangi qiymatni qaytaradi (ko'rishlar soni kabi hisoblagichlar uchun).
 // Ulanmagan bo'lsa, jim tarzda 0 qaytaradi - sahifa yuklanishini bloklamaslik uchun.
 export async function kvIncr(key: string): Promise<number> {
-  const mode = kvMode();
+  const mode = backend();
+  if (backend() === "turso") return T.tIncr(key).catch(() => 0);
   if (mode === "redis") {
     const cfg = redisConfig()!;
     const res = await fetch(`${cfg.url}/incr/${encodeURIComponent(key)}`, {
@@ -217,14 +235,18 @@ export async function kvIncr(key: string): Promise<number> {
 // faqat son oshadi (muddat yangilanmaydi). Yangi sonni qaytaradi. Baza ulanmagan bo'lsa 0
 // qaytaradi (cheklov qo'llanmaydi) - sayt baza bo'lmasa ham ishlashi uchun.
 export async function kvIncrEx(key: string, ttlSec: number): Promise<number> {
-  const mode = kvMode();
+  const mode = backend();
+  if (backend() === "turso") return T.tIncrEx(key, ttlSec);
   if (mode === "redis") {
-    // SET ... NX EX kalitni muddat bilan yaratadi (yo'q bo'lsa), INCR esa muddatni saqlab qoladi.
-    const r = await redisPipeline([
-      ["SET", key, "0", "EX", ttlSec, "NX"],
-      ["INCR", key],
+    // Bitta atomik buyruq (avval 2 ta edi: SET NX EX + INCR): INCR qiladi, kalit yangi bo'lsa muddat qo'yadi.
+    const r = await redisExec([
+      "EVAL",
+      "local n=redis.call('INCR',KEYS[1]) if n==1 then redis.call('EXPIRE',KEYS[1],ARGV[1]) end return n",
+      1,
+      key,
+      ttlSec,
     ]);
-    return Number(r[1]) || 0;
+    return Number(r) || 0;
   }
   if (mode === "file") {
     return fileTx((data) => {
@@ -243,6 +265,22 @@ export async function kvIncrEx(key: string, ttlSec: number): Promise<number> {
   return 0;
 }
 
+// Muddatli qulf: bitta buyruq (SET NX EX). Qulf olingan bo'lsa true, band bo'lsa false. Baza ulanmagan bo'lsa false.
+export async function kvLock(key: string, ttlSec: number): Promise<boolean> {
+  const mode = backend();
+  if (backend() === "turso") return T.tLock(key, ttlSec);
+  if (mode === "redis") return (await redisExec(["SET", key, "1", "EX", ttlSec, "NX"])) === "OK";
+  if (mode === "file") {
+    return fileTx((data) => {
+      const exp = Number(data[key]) || 0;
+      if (exp > Date.now()) return false;
+      data[key] = String(Date.now() + ttlSec * 1000);
+      return true;
+    });
+  }
+  return false;
+}
+
 /* ---------- Hash: ro'yxatlar uchun atomik yozuvlar ---------- */
 // Fayl rejimida hash JSON obyekt sifatida shu store.json ichida turadi.
 
@@ -257,7 +295,8 @@ function parseObj(raw: string | undefined): Record<string, string> {
 }
 
 export async function kvHgetall(key: string): Promise<Record<string, string>> {
-  const mode = kvMode();
+  const mode = backend();
+  if (backend() === "turso") return T.tHgetall(key);
   if (mode === "redis") {
     const r = (await redisExec(["HGETALL", key])) as string[] | Record<string, string> | null;
     if (!r) return {};
@@ -273,14 +312,16 @@ export async function kvHgetall(key: string): Promise<Record<string, string>> {
 }
 
 export async function kvHget(key: string, field: string): Promise<string | null> {
-  const mode = kvMode();
+  const mode = backend();
+  if (backend() === "turso") return T.tHget(key, field);
   if (mode === "redis") return ((await redisExec(["HGET", key, field])) as string | null) ?? null;
   if (mode === "file") return parseObj((await readFileStore())[key])[field] ?? null;
   return null;
 }
 
 export async function kvHset(key: string, field: string, value: string): Promise<void> {
-  const mode = kvMode();
+  const mode = backend();
+  if (backend() === "turso") return T.tHset(key, field, value);
   if (mode === "redis") {
     await redisExec(["HSET", key, field, value]);
     return;
@@ -298,7 +339,8 @@ export async function kvHset(key: string, field: string, value: string): Promise
 export async function kvHsetMany(key: string, entries: Record<string, string>): Promise<void> {
   const fields = Object.keys(entries);
   if (fields.length === 0) return;
-  const mode = kvMode();
+  const mode = backend();
+  if (backend() === "turso") return T.tHsetMany(key, entries);
   if (mode === "redis") {
     await redisExec(["HSET", key, ...fields.flatMap((f) => [f, entries[f]])]);
     return;
@@ -313,7 +355,8 @@ export async function kvHsetMany(key: string, entries: Record<string, string>): 
 
 // Hash maydonidagi sonni atomik oshiradi (statistika hisoblagichlari uchun). Ulanmagan bo'lsa jim o'tadi.
 export async function kvHincr(key: string, field: string, by = 1): Promise<number> {
-  const mode = kvMode();
+  const mode = backend();
+  if (backend() === "turso") return T.tHincr(key, field, by);
   if (mode === "redis") return Number(await redisExec(["HINCRBY", key, field, by])) || 0;
   if (mode === "file") {
     return fileTx((data) => {
@@ -328,7 +371,8 @@ export async function kvHincr(key: string, field: string, by = 1): Promise<numbe
 }
 
 export async function kvHdel(key: string, field: string): Promise<void> {
-  const mode = kvMode();
+  const mode = backend();
+  if (backend() === "turso") return T.tHdel(key, field);
   if (mode === "redis") {
     await redisExec(["HDEL", key, field]);
     return;
@@ -346,7 +390,8 @@ export async function kvHdel(key: string, field: string): Promise<void> {
 // Bir nechta hash'ning o'lchamini bitta so'rovda oladi (izohlar soni uchun).
 export async function kvHlenMany(keys: string[]): Promise<number[]> {
   if (keys.length === 0) return [];
-  const mode = kvMode();
+  const mode = backend();
+  if (backend() === "turso") return T.tHlenMany(keys);
   if (mode === "redis") {
     const r = await redisPipeline(keys.map((k) => ["HLEN", k]));
     return r.map((n) => Number(n) || 0);
@@ -361,7 +406,8 @@ export async function kvHlenMany(keys: string[]): Promise<number[]> {
 /* ---------- Set: maqolalar indeksi uchun ---------- */
 
 export async function kvSmembers(key: string): Promise<string[]> {
-  const mode = kvMode();
+  const mode = backend();
+  if (backend() === "turso") return T.tSmembers(key);
   if (mode === "redis") return ((await redisExec(["SMEMBERS", key])) as string[] | null) ?? [];
   if (mode === "file") {
     try {
@@ -376,7 +422,8 @@ export async function kvSmembers(key: string): Promise<string[]> {
 
 export async function kvSadd(key: string, members: string[]): Promise<void> {
   if (members.length === 0) return;
-  const mode = kvMode();
+  const mode = backend();
+  if (backend() === "turso") return T.tSadd(key, members);
   if (mode === "redis") {
     await redisExec(["SADD", key, ...members]);
     return;
@@ -394,7 +441,8 @@ export async function kvSadd(key: string, members: string[]): Promise<void> {
 }
 
 export async function kvSrem(key: string, member: string): Promise<void> {
-  const mode = kvMode();
+  const mode = backend();
+  if (backend() === "turso") return T.tSrem(key, member);
   if (mode === "redis") {
     await redisExec(["SREM", key, member]);
     return;
@@ -415,7 +463,8 @@ export async function kvSrem(key: string, member: string): Promise<void> {
 
 // Kalitlarni naqsh bo'yicha topadi (faqat bir martalik ko'chirish uchun).
 export async function kvScan(pattern: string): Promise<string[]> {
-  const mode = kvMode();
+  const mode = backend();
+  if (backend() === "turso") return T.tScan(pattern);
   if (mode === "redis") {
     const out: string[] = [];
     let cursor = "0";
