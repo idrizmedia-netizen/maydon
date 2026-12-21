@@ -41,7 +41,7 @@ const SOCIAL_LABELS: Record<string, string> = {
 };
 
 export default function Footer() {
-  const socialLinks = Object.entries(siteConfig.social).filter(([, url]) => url);
+  const socialLinks = Object.entries(siteConfig.social).filter(([key, url]) => url && key !== "telegram"); // Telegram yuqorida alohida tugma bilan chiqadi
 
   return (
     <footer className="mt-12 border-t-4 border-hl bg-surface">
