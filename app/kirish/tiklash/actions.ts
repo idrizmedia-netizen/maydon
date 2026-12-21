@@ -22,11 +22,13 @@ export async function requestResetAction(_prev: ResetState, formData: FormData):
     const token = await createResetToken(user);
     if (token) {
       const link = `${siteConfig.url}/kirish/yangi?token=${encodeURIComponent(token)}`;
-      await sendEmail(
+      const sent = await sendEmail(
         user.email,
         "Parolni tiklash | Maydon News",
         `<p>Salom, ${user.nickname.replace(/[<>&]/g, "")}!</p><p>Parolni tiklash uchun quyidagi tugmani bosing (havola 1 soat amal qiladi):</p><p><a href="${link}" style="display:inline-block;padding:12px 22px;background:#1B8A4B;color:#fff;border-radius:6px;text-decoration:none;font-weight:bold">Yangi parol o'rnatish</a></p><p>Agar siz so'ramagan bo'lsangiz, bu xatga e'tibor bermang.</p><p>${siteConfig.url}</p>`
       );
+      // Xato sababini Vercel Logs'da ko'rish uchun (foydalanuvchiga ko'rsatilmaydi).
+      if (!sent.ok) console.error("Parol tiklash xati yuborilmadi:", sent.error);
     }
   }
   return { error: null, sent: true };
