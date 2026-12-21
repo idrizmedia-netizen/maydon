@@ -4,7 +4,7 @@ import { getAllArticles } from "@/lib/articles";
 
 export const metadata: Metadata = {
   title: "Qidiruv",
-  description: "Sport maqolalari bo'yicha qidiruv.",
+  description: "Futbol yangiliklari va maqolalari bo'yicha qidiruv.",
   robots: { index: false },
 };
 
