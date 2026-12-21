@@ -12,9 +12,9 @@ function siteUrl(): string {
 
 export const siteConfig = {
   name: "Maydon News",
-  tagline: "Sport yangiliklari va tahlillar",
+  tagline: "Futbol yangiliklari va natijalar",
   description:
-    "O'zbek tilida sport yangiliklari: futbol, boks, kurash, tennis, MMA va boshqa sport turlari bo'yicha maqolalar.",
+    "O'zbek tilida futbol yangiliklari: o'yin natijalari, jonli hisoblar, turnir jadvallari va tahlillar. O'zbekiston va jahon futboli bir joyda.",
   // Sayt manzili (Telegram, sitemap, RSS va ulashish havolalari shu yerdan olinadi).
   url: siteUrl(),
   // Har birini to'ldiring - bo'sh qoldirilsa, ijtimoiy tarmoq tugmasi ko'rinmaydi.
