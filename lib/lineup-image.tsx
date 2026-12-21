@@ -10,13 +10,14 @@ import { Crest, GOLD, GREEN, WIDTH, cut, host, loadSiteLogo, prefetchImages, typ
 import { surname } from "./match-report";
 import { lift } from "./match-image";
 import { OG_FONTS } from "./og-fonts";
+import { findPlayerPhoto } from "./player-photos";
 import type { LeagueDef } from "./sports-api";
 import { latinSafe, shortTeamName } from "./team-name";
 import { isUzbekPlayer } from "./uz-players";
 
 const PITCH_W = WIDTH - 80; // 1000
-const SINGLE_H = 1040; // bitta jamoa: maydon balandligi
-const PAIR_H = 1240; // ikki jamoa (rasmli belgilar sig'ishi uchun balandroq)
+const SINGLE_H = 1200; // bitta jamoa: maydon balandligi
+const PAIR_H = 1500; // ikki jamoa (rasmli belgilar sig'ishi uchun balandroq)
 
 export type Fixture = { home: { name: string; logo: string | null }; away: { name: string; logo: string | null } };
 export type LineupImageData = {
@@ -42,6 +43,17 @@ export async function prepareLineupImage(
 ): Promise<LineupImageData> {
   const photos = [lineups.home, lineups.away].flatMap((l) => (l ? l.players.map((p) => p.photo ?? "") : []));
   const images = await prefetchImages([leagueLogo ?? "", fixture.home.logo ?? "", fixture.away.logo ?? "", lineups.home?.logo ?? "", lineups.away?.logo ?? "", ...photos]);
+
+  // ESPN rasmi yuklanmagan futbolchilar uchun zaxira manba. Ketma-ket so'raladi va 15 soniyadan oshmaydi.
+  const deadline = Date.now() + 15_000;
+  const missing = [lineups.home, lineups.away].flatMap((l) => (l ? l.players.filter((p) => !p.photo || !images[p.photo]).map((p) => ({ p, team: l.team })) : []));
+  for (const { p, team } of missing) {
+    if (Date.now() > deadline) break;
+    const url = await findPlayerPhoto(p.name, team);
+    if (url === undefined) continue;
+    p.photo = url || null;
+  }
+  Object.assign(images, await prefetchImages(missing.map(({ p }) => p.photo ?? "")));
   return { def, kickoff, fixture, home: lineups.home, away: lineups.away, mode, focus, leagueLogo, images };
 }
 
@@ -131,7 +143,7 @@ function Pitch({ H }: { H: number }) {
 
 // Futbolchi belgisi: rasmi bo'lsa romb (olmos) shaklidagi ramkada, bo'lmasa shu shakldagi ramkada forma raqami.
 function Marker({ pl, cx, cy, color, big, photo }: { pl: Placed; cx: number; cy: number; color: string; big: boolean; photo?: string }) {
-  const S = big ? 66 : 46; // romb tomoni
+  const S = big ? 80 : 58; // romb tomoni
   const box = Math.round(S * 1.42); // romb diagonali (ramka kengligi)
   const name = cut(latinSafe(surname(pl.p.name)).replace(/\s*(Junior|Jr\.?)$/i, " Jr"), big ? 16 : 15);
   const dark = lum(color) > 0.72;
