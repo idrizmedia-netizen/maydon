@@ -53,7 +53,7 @@ export default async function HomePage() {
   const leadCat = getCategory(lead.category);
 
   const rest = all.filter((a) => a.slug !== lead.slug);
-  const latest = rest.slice(0, 5);
+  const latest = rest.filter((a) => !pickList.includes(a)).slice(0, 8);
 
   // Qaynoq yangiliklar: eng ko'p o'qilgan maqolalar (lead'dan tashqari)
   const hot = await getMostViewed(8, lead.slug);
@@ -75,33 +75,48 @@ export default async function HomePage() {
           Tahririyat tanlovi <span aria-hidden="true">⭐</span>
         </h1>
         <div className="grid gap-8 lg:grid-cols-3 lg:items-start">
-          <CoverPanel
-            image={lead.image}
-            color={leadCat?.color ?? "#1B8A4B"}
-            className="lg:col-span-2"
-            sizes="(min-width: 1024px) 66vw, 100vw"
-          >
-            <div className="flex min-h-[320px] flex-col justify-end p-6 sm:min-h-[420px] sm:p-9">
-              <span
-                className="mb-4 inline-block w-fit rounded-full px-3 py-1 text-xs font-bold uppercase tracking-wide text-white"
-                style={{ backgroundColor: leadCat?.color ?? "#1B8A4B" }}
-              >
-                {leadCat?.name}
-              </span>
-              <h2 className="line-clamp-4 text-2xl font-bold leading-[1.12] text-white sm:text-4xl">
-                <Link
-                  href={`/yangilik/${lead.slug}`}
-                  className="after:absolute after:inset-0 group-hover:underline group-hover:decoration-[3px] group-hover:underline-offset-8"
+          <div className="min-w-0 space-y-6 lg:col-span-2">
+            <CoverPanel
+              image={lead.image}
+              color={leadCat?.color ?? "#1B8A4B"}
+              sizes="(min-width: 1024px) 66vw, 100vw"
+            >
+              <div className="flex min-h-[320px] flex-col justify-end p-6 sm:min-h-[420px] sm:p-9">
+                <span
+                  className="mb-4 inline-block w-fit rounded-full px-3 py-1 text-xs font-bold uppercase tracking-wide text-white"
+                  style={{ backgroundColor: leadCat?.color ?? "#1B8A4B" }}
                 >
-                  {lead.title}
-                </Link>
-              </h2>
-              {lead.excerpt && (
-                <p className="mt-3 line-clamp-2 max-w-2xl text-base leading-relaxed text-white/90 sm:text-lg">{lead.excerpt}</p>
-              )}
-              <p className="mt-4 text-sm text-white/80">{formatDate(lead.date)}</p>
-            </div>
-          </CoverPanel>
+                  {leadCat?.name}
+                </span>
+                <h2 className="line-clamp-4 text-2xl font-bold leading-[1.12] text-white sm:text-4xl">
+                  <Link
+                    href={`/yangilik/${lead.slug}`}
+                    className="after:absolute after:inset-0 group-hover:underline group-hover:decoration-[3px] group-hover:underline-offset-8"
+                  >
+                    {lead.title}
+                  </Link>
+                </h2>
+                {lead.excerpt && (
+                  <p className="mt-3 line-clamp-2 max-w-2xl text-base leading-relaxed text-white/90 sm:text-lg">{lead.excerpt}</p>
+                )}
+                <p className="mt-4 text-sm text-white/80">{formatDate(lead.date)}</p>
+              </div>
+            </CoverPanel>
+
+            {/* Banner ostidagi joy: so'nggi xabarlar */}
+            {latest.length > 0 && (
+              <div aria-labelledby="songgi">
+                <h2 id="songgi" className="border-b border-line pb-2 text-sm font-semibold uppercase tracking-wide text-muted">
+                  So'nggi xabarlar
+                </h2>
+                <ol className="grid gap-x-6 sm:grid-cols-2">
+                  {latest.map((a) => (
+                    <ArticleRow key={a.slug} article={a} />
+                  ))}
+                </ol>
+              </div>
+            )}
+          </div>
 
           <aside className="space-y-6">
             {games.length > 0 && <GamesWidget games={games} favIds={favs.map((f) => f.id)} />}
@@ -163,18 +178,6 @@ export default async function HomePage() {
           </div>
         </section>
       )}
-
-      {/* So'nggi xabarlar */}
-      <section aria-labelledby="songgi">
-        <h2 id="songgi" className="section-title mb-5">
-          So'nggi xabarlar
-        </h2>
-        <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
-          {latest.map((a) => (
-            <ArticleCard key={a.slug} article={a} />
-          ))}
-        </div>
-      </section>
 
       {/* Video va Foto */}
       {(videos.length > 0 || photos.length > 0) && (
