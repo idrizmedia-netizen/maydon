@@ -39,6 +39,15 @@ export async function addPromo(p: Omit<Promo, "id" | "createdAt">): Promise<void
   await save(list);
 }
 
+export async function updatePromo(id: string, p: Omit<Promo, "id" | "createdAt">): Promise<boolean> {
+  const list = await getPromos();
+  const i = list.findIndex((x) => x.id === id);
+  if (i < 0) return false;
+  list[i] = { ...list[i], ...p };
+  await save(list);
+  return true;
+}
+
 export async function deletePromo(id: string): Promise<void> {
   await save((await getPromos()).filter((p) => p.id !== id));
 }
