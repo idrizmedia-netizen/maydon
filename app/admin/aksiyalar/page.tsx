@@ -147,6 +147,14 @@ export default async function PromosPage({
             className={field}
           />
         </label>
+        <label className="block text-sm font-bold">
+          Minimal bal (ixtiyoriy)
+          <input name="minScore" type="number" min={1} defaultValue={editing?.minScore} placeholder="150" className={field} />
+        </label>
+        <label className="block text-sm font-bold">
+          Maksimal bal (ixtiyoriy)
+          <input name="maxScore" type="number" min={1} defaultValue={editing?.maxScore} placeholder="300" className={field} />
+        </label>
         <label className="block text-sm font-bold sm:col-span-2">
           Aksiya shartlari (qatnashuvchi qo'shilishdan oldin o'qiydi)
           <textarea
@@ -180,7 +188,12 @@ export default async function PromosPage({
         </div>
       </form>
 
-      <h2 className="mb-3 text-lg font-extrabold">Aksiyalar ro'yxati</h2>
+      <div className="mb-3 flex items-center justify-between">
+        <h2 className="text-lg font-extrabold">Aksiyalar ro'yxati</h2>
+        <Link href="/admin/aksiyalar/reyting" className="text-sm font-bold text-accent hover:underline">
+          Barcha aksiya reytinglari →
+        </Link>
+      </div>
       {promos.length === 0 ? (
         <p className="rounded border border-line bg-surface p-4 text-muted">
           Hali aksiya yo'q.

@@ -19,14 +19,21 @@ function parsePromo(formData: FormData, back: string) {
   const prize = String(formData.get("prize") ?? "").trim().slice(0, 160);
   const rules = String(formData.get("rules") ?? "").trim().slice(0, 4000);
   const file = String(formData.get("file") ?? "").trim();
+  const num = (k: string) => {
+    const n = Math.floor(Number(formData.get(k)));
+    return Number.isFinite(n) && n > 0 && n <= 100000 ? n : undefined;
+  };
+  const minScore = num("minScore");
+  const maxScore = num("maxScore");
   const multiplier = Number(formData.get("multiplier"));
   const league = String(formData.get("league") ?? "all");
   const from = String(formData.get("from") ?? "");
   const to = String(formData.get("to") ?? "");
   if (!title || ![1.5, 2, 3].includes(multiplier) || !isDate(from) || !isDate(to) || to < from) redirect(back);
   if (league !== "all" && !FOOTBALL_LEAGUES.some((l) => l.key === league)) redirect(back);
+  if (minScore && maxScore && minScore > maxScore) redirect(back);
   if (file && !/^https:\/\/\S+$/.test(file)) redirect(back);
-  return { title, desc, prize, rules, file, multiplier, league, from, to };
+  return { title, desc, prize, rules, file, minScore, maxScore, multiplier, league, from, to };
 }
 
 export async function addPromoAction(formData: FormData) {
