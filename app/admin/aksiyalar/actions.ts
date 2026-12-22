@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { SESSION_COOKIE, verifySession } from "@/lib/auth";
-import { addPromo, deletePromo } from "@/lib/promos";
+import { addPromo, deletePromo, updatePromo } from "@/lib/promos";
 import { FOOTBALL_LEAGUES } from "@/lib/sports-api";
 
 async function requireAdmin() {
@@ -13,8 +13,7 @@ async function requireAdmin() {
 
 const isDate = (s: string) => /^\d{4}-\d{2}-\d{2}$/.test(s);
 
-export async function addPromoAction(formData: FormData) {
-  await requireAdmin();
+function parsePromo(formData: FormData, back: string) {
   const title = String(formData.get("title") ?? "").trim().slice(0, 80);
   const desc = String(formData.get("desc") ?? "").trim().slice(0, 240);
   const prize = String(formData.get("prize") ?? "").trim().slice(0, 160);
@@ -22,11 +21,23 @@ export async function addPromoAction(formData: FormData) {
   const league = String(formData.get("league") ?? "all");
   const from = String(formData.get("from") ?? "");
   const to = String(formData.get("to") ?? "");
-  if (!title || ![1.5, 2, 3].includes(multiplier) || !isDate(from) || !isDate(to) || to < from) redirect("/admin/aksiyalar?natija=xato");
-  if (league !== "all" && !FOOTBALL_LEAGUES.some((l) => l.key === league)) redirect("/admin/aksiyalar?natija=xato");
-  await addPromo({ title, desc, prize, multiplier, league, from, to });
+  if (!title || ![1.5, 2, 3].includes(multiplier) || !isDate(from) || !isDate(to) || to < from) redirect(back);
+  if (league !== "all" && !FOOTBALL_LEAGUES.some((l) => l.key === league)) redirect(back);
+  return { title, desc, prize, multiplier, league, from, to };
+}
+
+export async function addPromoAction(formData: FormData) {
+  await requireAdmin();
+  await addPromo(parsePromo(formData, "/admin/aksiyalar?natija=xato"));
   revalidatePath("/hisobni-top");
   redirect("/admin/aksiyalar?natija=ok");
+}
+
+export async function updatePromoAction(id: string, formData: FormData) {
+  await requireAdmin();
+  const ok = await updatePromo(id, parsePromo(formData, `/admin/aksiyalar?tahrir=${encodeURIComponent(id)}&natija=xato`));
+  revalidatePath("/hisobni-top");
+  redirect(`/admin/aksiyalar?natija=${ok ? "yangilandi" : "xato"}`);
 }
 
 export async function deletePromoAction(id: string) {
