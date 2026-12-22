@@ -17,12 +17,13 @@ import {
 } from "@/lib/predictions";
 import { loadLeagueBundles } from "@/lib/team-data";
 import { forecast, percents } from "@/lib/match-model";
-import { getPromos, isActive, multiplierFor } from "@/lib/promos";
+import PromoJoin from "@/components/PromoJoin";
+import { getJoined, getPromos, isActive, multiplierFor } from "@/lib/promos";
 import { FOOTBALL_LEAGUES } from "@/lib/sports-api";
 import { rateTeam } from "@/lib/team-rating";
 import { USER_SESSION_COOKIE, verifyUserSession } from "@/lib/user-auth";
 import { getUserById } from "@/lib/users";
-import { savePredictionAction } from "./actions";
+import { joinPromoAction, savePredictionAction } from "./actions";
 
 export const metadata: Metadata = {
   title: "Hisobni top",
@@ -31,12 +32,14 @@ export const metadata: Metadata = {
 };
 export const dynamic = "force-dynamic";
 
-type Props = { searchParams: Promise<{ tab?: string; davr?: string; id?: string; saved?: string; xato?: string }> };
+type Props = { searchParams: Promise<{ tab?: string; davr?: string; id?: string; saved?: string; xato?: string; qoshildi?: string }> };
 
 const ERRORS: Record<string, string> = {
   hisob: `Hisobni 0 dan ${MAX_GOALS} gacha butun sonlar bilan kiriting.`,
   yopiq: "Bu o'yin boshlangan, hisobni o'zgartirib bo'lmaydi.",
   limit: "Juda ko'p urinish. Birozdan keyin qayta urinib ko'ring.",
+  shart: "Qo'shilish uchun avval aksiya shartlarini o'qib chiqing.",
+  aksiya: "Bu aksiya tugagan yoki topilmadi.",
 };
 
 function PointsChip({ points, mult }: { points: number | null; mult?: number }) {
@@ -95,13 +98,14 @@ export default async function PredictPage({ searchParams }: Props) {
   const chosenPromo = davr === "aksiya" ? promos.find((p) => p.id === sp.id) ?? activePromos[0] : undefined;
   const totals = totalsFor(preds, bundles, {}, promos);
   const rows = tab === "mening" ? myRows(preds, bundles, promos).slice(0, 60) : [];
+  const joined = chosenPromo ? await getJoined(chosenPromo.id) : [];
   const leaders =
     tab === "reyting"
       ? await getLeaderboard(bundles, {
           promos,
           ...(davr === "oy" ? { monthPrefix: today.slice(0, 7) } : {}),
           ...(davr === "hafta" ? { from: shiftDate(today, -6), to: today } : {}),
-          ...(davr === "aksiya" && chosenPromo ? { promo: chosenPromo } : {}),
+          ...(davr === "aksiya" && chosenPromo ? { promo: chosenPromo, onlyUsers: joined } : {}),
         })
       : [];
   const myRank = userId ? leaders.findIndex((l) => l.userId === userId) + 1 : 0;
@@ -325,17 +329,25 @@ export default async function PredictPage({ searchParams }: Props) {
               </p>
               {chosenPromo.prize && <p className="mt-1 font-bold">🎁 {chosenPromo.prize}</p>}
               <p className="mt-2 text-muted">
-                Qatnashuvchilar: <b className="text-ink">{leaders.length}</b>
+                Qatnashuvchilar: <b className="text-ink">{joined.length}</b>
                 {leaders[0] && (
                   <>
                     {" "}· Yetakchi: <b className="text-ink">{leaders[0].nickname}</b> ({leaders[0].points} ochko)
                   </>
                 )}
               </p>
+              {sp.qoshildi === "1" && <p className="mt-2 font-bold text-[#1B8A4B]">Siz aksiyaga qo'shildingiz! Omad yor bo'lsin.</p>}
               {user ? (
-                <p className="mt-1 font-semibold">
-                  {myRank > 0 ? `Siz ${myRank}-o'rindasiz: ${leaders[myRank - 1].points} ochko.` : "Siz hali bu aksiyada ochko to'plamagansiz: o'yinlar tugagach ochko shu yerda ko'rinadi."}
-                </p>
+                userId && joined.includes(userId) ? (
+                  <p className="mt-1 font-semibold">
+                    ✅ Siz aksiyada qatnashyapsiz.{" "}
+                    {myRank > 0 ? `Siz ${myRank}-o'rindasiz: ${leaders[myRank - 1].points} ochko.` : "O'yinlar tugagach ochko shu yerda ko'rinadi."}
+                  </p>
+                ) : chosenPromo.to < today ? (
+                  <p className="mt-1 font-semibold text-muted">Aksiya tugagan, qo'shilib bo'lmaydi.</p>
+                ) : (
+                  <PromoJoin rules={chosenPromo.rules ?? ""} file={chosenPromo.file} action={joinPromoAction.bind(null, chosenPromo.id)} />
+                )
               ) : (
                 <p className="mt-2">
                   <Link href="/kirish" className="inline-block rounded bg-hl px-4 py-2 font-bold text-ink hover:opacity-90">
