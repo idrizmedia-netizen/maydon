@@ -2,13 +2,15 @@
 // va aksiya bo'yicha alohida reyting yuritiladi (g'olibga sovg'a yozib qo'yiladi).
 // Saqlash: bitta kalit "promo:list" (JSON ro'yxat).
 
-import { kvGet, kvSet } from "./kv";
+import { kvGet, kvSadd, kvSet, kvSmembers } from "./kv";
 
 export type Promo = {
   id: string;
   title: string;
   desc: string;
   prize: string; // masalan "1-o'rin: 100 000 so'm"
+  rules?: string; // aksiya shartlari (matn): qatnashishdan oldin o'qiladi
+  file?: string; // shartlar fayliga havola (ixtiyoriy, masalan PDF)
   multiplier: number; // 1.5, 2, 3
   league: string; // "all" yoki liga kaliti (premier-league...)
   from: string; // YYYY-MM-DD (shu kun ham kiradi)
@@ -60,3 +62,8 @@ export function multiplierFor(promos: Promo[], date: string, league: string): nu
 }
 
 export const isActive = (p: Promo, today: string): boolean => today >= p.from && today <= p.to;
+
+// Aksiyaga qo'shilish: faqat qo'shilgan foydalanuvchilar aksiya reytingida ko'rinadi.
+const joinKey = (id: string) => `promo:join:${id}`;
+export const getJoined = async (id: string): Promise<string[]> => kvSmembers(joinKey(id)).catch(() => []);
+export const joinPromo = (id: string, userId: string): Promise<void> => kvSadd(joinKey(id), [userId]);

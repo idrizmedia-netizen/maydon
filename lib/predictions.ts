@@ -128,9 +128,9 @@ export type LeaderRow = Totals & { userId: string; nickname: string; avatar: str
 
 export async function getLeaderboard(
   bundles: LeagueBundle[],
-  opts: Window & { limit?: number; promos?: Promo[] } = {}
+  opts: Window & { limit?: number; promos?: Promo[]; onlyUsers?: string[] } = {}
 ): Promise<LeaderRow[]> {
-  const ids = (await kvSmembers(USERS_SET).catch(() => [] as string[])).slice(0, 500);
+  const ids = opts.onlyUsers ?? (await kvSmembers(USERS_SET).catch(() => [] as string[])).slice(0, 500);
   const win: Window = { monthPrefix: opts.monthPrefix, from: opts.from, to: opts.to, promo: opts.promo };
   const all = await Promise.all(ids.map(async (userId) => ({ userId, totals: totalsFor(await getUserPredictions(userId), bundles, win, opts.promos ?? []) })));
   const ranked = all
