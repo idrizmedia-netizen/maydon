@@ -10,6 +10,8 @@ export type Promo = {
   desc: string;
   prize: string; // masalan "1-o'rin: 100 000 so'm"
   rules?: string; // aksiya shartlari (matn): qatnashishdan oldin o'qiladi
+  minScore?: number; // minimal bal (sovg'a uchun shart), admin reytingida belgilanadi
+  maxScore?: number; // maksimal bal (bosh sovg'a chegarasi)
   file?: string; // shartlar fayliga havola (ixtiyoriy, masalan PDF)
   multiplier: number; // 1.5, 2, 3
   league: string; // "all" yoki liga kaliti (premier-league...)
