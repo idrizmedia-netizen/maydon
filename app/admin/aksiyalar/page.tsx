@@ -147,6 +147,21 @@ export default async function PromosPage({
             className={field}
           />
         </label>
+        <label className="block text-sm font-bold sm:col-span-2">
+          Aksiya shartlari (qatnashuvchi qo'shilishdan oldin o'qiydi)
+          <textarea
+            name="rules"
+            defaultValue={editing?.rules}
+            rows={7}
+            maxLength={4000}
+            placeholder={"1. Aksiyada faqat ro'yxatdan o'tgan foydalanuvchilar qatnashadi.\n2. Ochko faqat aksiya davridagi o'yinlar uchun hisoblanadi.\n3. Qoidalarni buzgan ishtirokchi reytingdan chiqariladi."}
+            className={field}
+          />
+        </label>
+        <label className="block text-sm font-bold sm:col-span-2">
+          Shartlar fayliga havola (ixtiyoriy, https://...)
+          <input name="file" type="url" defaultValue={editing?.file} placeholder="https://..." className={field} />
+        </label>
         <div className="sm:col-span-2">
           <button
             type="submit"

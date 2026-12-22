@@ -17,13 +17,16 @@ function parsePromo(formData: FormData, back: string) {
   const title = String(formData.get("title") ?? "").trim().slice(0, 80);
   const desc = String(formData.get("desc") ?? "").trim().slice(0, 240);
   const prize = String(formData.get("prize") ?? "").trim().slice(0, 160);
+  const rules = String(formData.get("rules") ?? "").trim().slice(0, 4000);
+  const file = String(formData.get("file") ?? "").trim();
   const multiplier = Number(formData.get("multiplier"));
   const league = String(formData.get("league") ?? "all");
   const from = String(formData.get("from") ?? "");
   const to = String(formData.get("to") ?? "");
   if (!title || ![1.5, 2, 3].includes(multiplier) || !isDate(from) || !isDate(to) || to < from) redirect(back);
   if (league !== "all" && !FOOTBALL_LEAGUES.some((l) => l.key === league)) redirect(back);
-  return { title, desc, prize, multiplier, league, from, to };
+  if (file && !/^https:\/\/\S+$/.test(file)) redirect(back);
+  return { title, desc, prize, rules, file, multiplier, league, from, to };
 }
 
 export async function addPromoAction(formData: FormData) {
