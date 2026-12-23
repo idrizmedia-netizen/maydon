@@ -1,11 +1,14 @@
 import Link from "next/link";
 import ArticleCard from "@/components/ArticleCard";
 import GamesWidget from "@/components/GamesWidget";
-import CoverPanel from "@/components/CoverPanel";
 import ArticleRow from "@/components/ArticleRow";
 import { getAllArticles, getArticlesByMedia, getMostViewed } from "@/lib/articles";
 import { getGames } from "@/lib/games";
-import { formatDate, formatViews } from "@/lib/format";
+import Image from "next/image";
+import LeagueBadge from "@/components/LeagueBadge";
+import { dateTashkent, formatDate, formatViews, todayTashkent } from "@/lib/format";
+import { getLeagueLogos } from "@/lib/league-store";
+import { FOOTBALL_LEAGUES } from "@/lib/sports-api";
 import { getCategory, siteConfig, visibleCategories } from "@/lib/config";
 import { scheduleAutoSync } from "@/lib/auto-sync";
 import FavoriteTeams from "@/components/FavoriteTeams";
@@ -53,7 +56,14 @@ export default async function HomePage() {
   const leadCat = getCategory(lead.category);
 
   const rest = all.filter((a) => a.slug !== lead.slug);
-  const latest = rest.filter((a) => !pickList.includes(a)).slice(0, 8);
+  const cards = rest.slice(0, 6); // 2 ustunli kartalar
+  const sideList = rest.slice(6, 14); // o'ng ustundagi so'nggi yangiliklar
+
+  const today = todayTashkent();
+  const rel = (d: string) => (d === today ? "bugun" : d === dateTashkent(-1) ? "kecha" : formatDate(d));
+  const logos = await getLeagueLogos().catch(() => ({} as Record<string, string>));
+  const POPULAR = ["champions-league", "europa-league", "premier-league", "serie-a", "la-liga", "bundesliga", "ligue-1", "uzbekistan"];
+  const popular = POPULAR.map((k) => FOOTBALL_LEAGUES.find((l) => l.key === k)).filter((l): l is (typeof FOOTBALL_LEAGUES)[number] => !!l).slice(0, 8);
 
   // Qaynoq yangiliklar: eng ko'p o'qilgan maqolalar (lead'dan tashqari)
   const hot = await getMostViewed(8, lead.slug);
@@ -69,70 +79,93 @@ export default async function HomePage() {
       />
       <FavoriteTeams briefs={favBriefs} />
 
-      {/* Tahririyat tanlovi */}
-      <section aria-labelledby="tahririyat">
-        <h1 id="tahririyat" className="section-title mb-5">
-          Tahririyat tanlovi <span aria-hidden="true">⭐</span>
-        </h1>
-        <div className="grid gap-8 lg:grid-cols-3 lg:items-start">
-          <div className="min-w-0 space-y-6 lg:col-span-2">
-            <CoverPanel
-              image={lead.image}
-              color={leadCat?.color ?? "#1B8A4B"}
-              sizes="(min-width: 1024px) 66vw, 100vw"
-            >
-              <div className="flex min-h-[320px] flex-col justify-end p-6 sm:min-h-[420px] sm:p-9">
-                <span
-                  className="mb-4 inline-block w-fit rounded-full px-3 py-1 text-xs font-bold uppercase tracking-wide text-white"
-                  style={{ backgroundColor: leadCat?.color ?? "#1B8A4B" }}
-                >
-                  {leadCat?.name}
-                </span>
-                <h2 className="line-clamp-4 text-2xl font-bold leading-[1.12] text-white sm:text-4xl">
-                  <Link
-                    href={`/yangilik/${lead.slug}`}
-                    className="after:absolute after:inset-0 group-hover:underline group-hover:decoration-[3px] group-hover:underline-offset-8"
-                  >
-                    {lead.title}
-                  </Link>
-                </h2>
-                {lead.excerpt && (
-                  <p className="mt-3 line-clamp-2 max-w-2xl text-base leading-relaxed text-white/90 sm:text-lg">{lead.excerpt}</p>
-                )}
-                <p className="mt-4 text-sm text-white/80">{formatDate(lead.date)}</p>
-              </div>
-            </CoverPanel>
+      {/* Yangiliklar */}
+      <section aria-labelledby="yangiliklar">
+        <div className="mb-5 flex items-end justify-between">
+          <h1 id="yangiliklar" className="section-title">
+            Yangiliklar
+          </h1>
+          <Link href="/yangiliklar" className="text-sm font-semibold text-accent underline underline-offset-4">
+            Barcha yangiliklar
+          </Link>
+        </div>
 
-            {/* Banner ostidagi joy: so'nggi xabarlar */}
-            {latest.length > 0 && (
-              <div aria-labelledby="songgi">
-                <h2 id="songgi" className="border-b border-line pb-2 text-sm font-semibold uppercase tracking-wide text-muted">
-                  So'nggi xabarlar
-                </h2>
-                <ol className="grid gap-x-6 sm:grid-cols-2">
-                  {latest.map((a) => (
-                    <ArticleRow key={a.slug} article={a} />
-                  ))}
-                </ol>
-              </div>
+        {/* Birinchi maqola: chapda rasm, o'ngda sarlavha */}
+        <article className="group relative mb-8 grid overflow-hidden rounded-2xl border border-line bg-surface shadow-card transition hover:shadow-card-lg md:grid-cols-[1.2fr_1fr]">
+          <div className="relative aspect-[16/10] w-full overflow-hidden bg-line/60 md:aspect-auto md:min-h-[320px]">
+            {lead.image ? (
+              <Image src={lead.image} alt="" fill priority sizes="(min-width: 768px) 55vw, 100vw" className="object-cover transition-transform duration-700 group-hover:scale-105" />
+            ) : (
+              <div className="absolute inset-0" aria-hidden="true" style={{ backgroundColor: leadCat?.color ?? "#1B8A4B", backgroundImage: "repeating-linear-gradient(90deg, rgba(255,255,255,.08) 0 28px, transparent 28px 56px)" }} />
             )}
           </div>
+          <div className="flex flex-col justify-between p-6 sm:p-8">
+            <div>
+              <span className="inline-block rounded-full px-3 py-1 text-xs font-bold uppercase tracking-wide text-white" style={{ backgroundColor: leadCat?.color ?? "#1B8A4B" }}>
+                {leadCat?.name}
+              </span>
+              <h2 className="mt-4 text-2xl font-extrabold leading-[1.15] tracking-tight sm:text-3xl">
+                <Link href={`/yangilik/${lead.slug}`} className="after:absolute after:inset-0 group-hover:text-accent">
+                  {lead.title}
+                </Link>
+              </h2>
+              {lead.excerpt && <p className="mt-3 line-clamp-3 text-muted">{lead.excerpt}</p>}
+            </div>
+            <p className="mt-5 flex items-center gap-3 text-sm text-muted">
+              <time dateTime={lead.date}>{rel(lead.date)}</time>
+              {lead.commentCount > 0 && <span>💬 {lead.commentCount}</span>}
+            </p>
+          </div>
+        </article>
 
+        <div className="grid gap-8 lg:grid-cols-3 lg:items-start">
+          <div className="grid gap-5 sm:grid-cols-2 lg:col-span-2">
+            {cards.map((a) => (
+              <ArticleCard key={a.slug} article={a} />
+            ))}
+          </div>
           <aside className="space-y-6">
             {games.length > 0 && <GamesWidget games={games} favIds={favs.map((f) => f.id)} />}
-            {pickList.length > 0 && (
-              <div aria-labelledby="tanlov-royxat">
-                <h3 id="tanlov-royxat" className="mb-1 border-b border-line pb-2 text-sm font-semibold uppercase tracking-wide text-muted">
-                  Yana tanlangan maqolalar
+            {sideList.length > 0 && (
+              <div aria-labelledby="songgi">
+                <h3 id="songgi" className="mb-1 border-b border-line pb-2 text-sm font-semibold uppercase tracking-wide text-muted">
+                  So'nggi yangiliklar
                 </h3>
                 <ol>
-                  {pickList.map((a) => (
+                  {sideList.map((a) => (
                     <ArticleRow key={a.slug} article={a} />
                   ))}
                 </ol>
               </div>
             )}
           </aside>
+        </div>
+      </section>
+
+      {/* Musobaqalar */}
+      <section aria-labelledby="musobaqalar">
+        <div className="mb-5 flex items-end justify-between">
+          <h2 id="musobaqalar" className="section-title">
+            Musobaqalar
+          </h2>
+          <Link href="/oyinlar/ligalar" className="text-sm font-semibold text-accent underline underline-offset-4">
+            Barcha musobaqalar
+          </Link>
+        </div>
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          {popular.map((l) => (
+            <Link
+              key={l.key}
+              href={`/oyinlar/ligalar/${l.key}`}
+              className="flex items-center gap-3 rounded-xl border border-line bg-surface p-3 shadow-sm transition hover:-translate-y-0.5 hover:shadow-md"
+            >
+              <LeagueBadge short={l.short} color={l.color} logo={logos[l.key] ?? null} size="lg" />
+              <span className="min-w-0">
+                <span className="block truncate font-extrabold tracking-tight">{l.label}</span>
+                <span className="block truncate text-sm text-muted">{l.sub}</span>
+              </span>
+            </Link>
+          ))}
         </div>
       </section>
 
