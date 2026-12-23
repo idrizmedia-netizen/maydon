@@ -36,6 +36,18 @@ export async function loadLeagueBundles(): Promise<LeagueBundle[]> {
   );
 }
 
+// Hisobni top va aksiya reytingi uchun: barcha futbol musobaqalari (kuboklar, Turkiya, Saudiya va boshqalar ham).
+// Jadval faqat football-data.org musobaqalarida bor; qolganlarida faqat saqlangan o'yinlar olinadi.
+export async function loadAllBundles(): Promise<LeagueBundle[]> {
+  const all = await Promise.all(
+    FOOTBALL_LEAGUES.map(async (def) => {
+      const [standings, stored] = await Promise.all([def.footballDataCode ? getStandings(def.key) : Promise.resolve(null), getStoredMatches(def.key).catch(() => null)]);
+      return { def, standings, matches: stored?.matches ?? [] };
+    })
+  );
+  return all.filter((b) => b.matches.length > 0 || b.def.footballDataCode);
+}
+
 const involves = (m: LeagueMatch, id: number) => crestId(m.crest1) === id || crestId(m.crest2) === id;
 
 export type TeamLeague = { def: LeagueDef; row: StandingRow | null; tableTitle: string | null };
