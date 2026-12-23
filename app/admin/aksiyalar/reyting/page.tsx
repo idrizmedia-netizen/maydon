@@ -4,14 +4,14 @@ import { formatShortDate, todayTashkent } from "@/lib/format";
 import { getLeaderboard } from "@/lib/predictions";
 import { getJoined, getPromos, isActive } from "@/lib/promos";
 import { FOOTBALL_LEAGUES } from "@/lib/sports-api";
-import { loadLeagueBundles } from "@/lib/team-data";
+import { loadAllBundles } from "@/lib/team-data";
 
 export const metadata: Metadata = { title: "Aksiya reytinglari" };
 export const dynamic = "force-dynamic";
 
 // Admin uchun: barcha aksiyalar reytingi bitta sahifada (har biri alohida jadval).
 export default async function PromoRankingsPage() {
-  const [promos, bundles] = await Promise.all([getPromos(), loadLeagueBundles()]);
+  const [promos, bundles] = await Promise.all([getPromos(), loadAllBundles()]);
   const today = todayTashkent();
   const data = await Promise.all(
     promos.map(async (p) => {
