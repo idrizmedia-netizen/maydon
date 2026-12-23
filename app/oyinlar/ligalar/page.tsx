@@ -5,11 +5,11 @@ import MatchRow from "@/components/MatchRow";
 import { getGames } from "@/lib/games";
 import { getLeagueLogos } from "@/lib/league-store";
 import { todayTashkent } from "@/lib/format";
-import { FOOTBALL_LEAGUES, GAME_CENTER_ITEMS, LEAGUE_GROUPS } from "@/lib/sports-api";
+import { FOOTBALL_LEAGUES, GAME_CENTER_ITEMS } from "@/lib/sports-api";
 import { scheduleAutoSync } from "@/lib/auto-sync";
 
 export const metadata: Metadata = {
-  title: "Ligalar",
+  title: "Musobaqalar",
   description: "Maydon News qamrab oladigan musobaqalar: liga jadvallari, natijalar va bugungi o'yinlar.",
   alternates: { canonical: "/oyinlar/ligalar" },
 };
@@ -34,6 +34,19 @@ export default async function LeaguesPage() {
     };
   });
   const liveGames = todayGames.filter((g) => g.status === "jonli");
+
+  // Mamlakat bo'yicha guruhlash (tartib: O'zbekiston, Yevropa kuboklari, top chempionatlar, qolganlari alifbo bo'yicha)
+  const ORDER = ["O'zbekiston", "Yevropa", "Angliya", "Ispaniya", "Italiya", "Germaniya", "Fransiya", "Turkiya", "Portugaliya", "Niderlandiya", "Saudiya Arabistoni", "Braziliya", "AQSh", "Osiyo", "Jahon", "Yoshlar", "Yoshlar (U-23)"];
+  const byCountry = new Map<string, typeof rows>();
+  for (const r of rows) byCountry.set(r.sub, [...(byCountry.get(r.sub) ?? []), r]);
+  const countries = [...byCountry.entries()]
+    .map(([name, items]) => ({ name: name === "Yevropa" ? "Yevropa kuboklari" : name, raw: name, items, live: items.reduce((n, r) => n + r.live, 0) }))
+    .sort((a, b) => {
+      const ia = ORDER.indexOf(a.raw), ib = ORDER.indexOf(b.raw);
+      return (ia < 0 ? 99 : ia) - (ib < 0 ? 99 : ib) || a.name.localeCompare(b.name);
+    });
+  const POPULAR = ["Chempionlar Ligasi", "Yevropa Ligasi", "Premier Liga", "Seriya A", "La Liga", "Bundesliga", "Ligue 1", "Superliga"];
+  const popular = POPULAR.map((p) => rows.find((r) => r.label.includes(p))).filter((r): r is (typeof rows)[number] => !!r);
 
   function LeagueCard({ row }: { row: (typeof rows)[number] }) {
     return (
@@ -68,9 +81,9 @@ export default async function LeaguesPage() {
   return (
     <div>
       <header className="mb-8 border-b border-line pb-6">
-        <h1 className="text-3xl font-extrabold tracking-tight sm:text-4xl">Ligalar</h1>
+        <h1 className="text-3xl font-extrabold tracking-tight sm:text-4xl">Barcha musobaqalar</h1>
         <p className="mt-2 max-w-2xl text-muted">
-          Musobaqani tanlang: liga jadvali, o'tgan o'yinlar natijalari va kelgusi o'yinlar bir joyda.
+          Mamlakat yoki hududni tanlang: chempionatlar, kuboklar va xalqaro turnirlar. Har birida jadval, natijalar va kelgusi o'yinlar.
         </p>
         <div className="mt-4">
           <Link href="/oyinlar" className="inline-flex items-center gap-1 text-sm font-semibold text-muted hover:text-ink">
@@ -107,22 +120,50 @@ export default async function LeaguesPage() {
         </section>
       )}
 
-      {LEAGUE_GROUPS.map((g) => {
-        const list = rows.filter((r) => r.group === g.key);
-        if (list.length === 0) return null;
-        return (
-          <section key={g.key} aria-labelledby={`guruh-${g.key}`} className="mb-10 last:mb-0">
-            <h2 id={`guruh-${g.key}`} className="mb-3 text-sm font-extrabold uppercase tracking-wide text-muted">
-              {g.label}
-            </h2>
-            <div className="grid gap-3 md:grid-cols-2">
-              {list.map((row) => (
-                <LeagueCard key={row.filter} row={row} />
-              ))}
-            </div>
-          </section>
-        );
-      })}
+      <div className="grid gap-6 lg:grid-cols-3 lg:items-start">
+        <div className="space-y-3 lg:col-span-2">
+          {countries.map((c, i) => (
+            <details key={c.name} open={i < 3} className="group overflow-hidden rounded-2xl border border-line bg-surface shadow-sm">
+              <summary className="flex cursor-pointer list-none items-center gap-3 px-4 py-4 [&::-webkit-details-marker]:hidden">
+                <LeagueBadge short={c.items[0].short} color={c.items[0].color} logo={c.items[0].logo} size="md" />
+                <span className="flex-1 text-lg font-extrabold tracking-tight">{c.name}</span>
+                {c.live > 0 && <span className="rounded-full bg-[#C93B3B]/10 px-2.5 py-1 text-xs font-bold text-[#C93B3B]">{c.live} jonli</span>}
+                <span className="rounded-full bg-bg px-2.5 py-1 text-xs font-bold text-muted">{c.items.length}</span>
+                <span className="text-muted transition-transform group-open:rotate-180" aria-hidden="true">⌄</span>
+              </summary>
+              <ul className="border-t border-line">
+                {c.items.map((row) => (
+                  <li key={row.filter} className="border-b border-line last:border-0">
+                    <Link href={row.href} className="flex items-center gap-3 px-4 py-3 hover:bg-bg">
+                      <LeagueBadge short={row.short} color={row.color} logo={row.logo} size="sm" />
+                      <span className="min-w-0 flex-1 truncate font-semibold">{row.label}</span>
+                      {row.live > 0 ? (
+                        <span className="text-xs font-bold text-[#C93B3B]">● {row.live} jonli</span>
+                      ) : row.games.length > 0 ? (
+                        <span className="text-xs font-semibold text-muted">bugun {row.games.length}</span>
+                      ) : null}
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </details>
+          ))}
+        </div>
+
+        <aside className="rounded-2xl border border-line bg-surface p-4 shadow-sm lg:sticky lg:top-28">
+          <h2 className="mb-2 text-sm font-extrabold uppercase tracking-wide text-muted">Ommabop musobaqalar</h2>
+          <ul>
+            {popular.map((row) => (
+              <li key={row.filter}>
+                <Link href={row.href} className="flex items-center gap-3 rounded-lg px-2 py-2 hover:bg-bg">
+                  <LeagueBadge short={row.short} color={row.color} logo={row.logo} size="sm" />
+                  <span className="truncate font-semibold">{row.label}</span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </aside>
+      </div>
     </div>
   );
 }
