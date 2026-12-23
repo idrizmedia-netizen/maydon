@@ -6,7 +6,7 @@ import { redirect } from "next/navigation";
 import { USER_SESSION_COOKIE, verifyUserSession } from "@/lib/user-auth";
 import { allow } from "@/lib/rate-limit";
 import { findMatch, isOpen, parseScore, savePrediction } from "@/lib/predictions";
-import { loadLeagueBundles } from "@/lib/team-data";
+import { loadAllBundles } from "@/lib/team-data";
 import { getPromos, joinPromo } from "@/lib/promos";
 import { todayTashkent } from "@/lib/format";
 
@@ -21,7 +21,7 @@ export async function savePredictionAction(matchId: string, formData: FormData) 
   const b = parseScore(formData.get("s2"));
   if (a === null || b === null) redirect(`/hisobni-top?xato=hisob#m-${matchId}`);
 
-  const found = findMatch(await loadLeagueBundles(), matchId);
+  const found = findMatch(await loadAllBundles(), matchId);
   if (!found || !isOpen(found.match)) redirect(`/hisobni-top?xato=yopiq#m-${matchId}`);
 
   await savePrediction(userId, matchId, found.league, a, b);

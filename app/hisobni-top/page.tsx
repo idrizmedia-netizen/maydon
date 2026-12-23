@@ -15,7 +15,7 @@ import {
   totalsFor,
   MAX_GOALS,
 } from "@/lib/predictions";
-import { loadLeagueBundles } from "@/lib/team-data";
+import { loadAllBundles } from "@/lib/team-data";
 import { forecast, percents } from "@/lib/match-model";
 import PromoJoin from "@/components/PromoJoin";
 import { getJoined, getPromos, isActive, multiplierFor } from "@/lib/promos";
@@ -60,7 +60,7 @@ export default async function PredictPage({ searchParams }: Props) {
 
   const userId = await verifyUserSession((await cookies()).get(USER_SESSION_COOKIE)?.value);
   const [bundles, user, preds, logos, promos] = await Promise.all([
-    loadLeagueBundles(),
+    loadAllBundles(),
     userId ? getUserById(userId) : null,
     userId ? getUserPredictions(userId) : Promise.resolve({} as Record<string, Prediction>),
     getLeagueLogos().catch(() => ({} as Record<string, string>)),
@@ -79,7 +79,7 @@ export default async function PredictPage({ searchParams }: Props) {
     }
   }
   upcoming.sort((a, b) => kickoffMs(a.m) - kickoffMs(b.m));
-  const shown = upcoming.slice(0, 60);
+  const shown = upcoming.slice(0, 90);
   const byDate = new Map<string, typeof shown>();
   for (const x of shown) byDate.set(x.m.date, [...(byDate.get(x.m.date) ?? []), x]);
 
