@@ -85,7 +85,9 @@ export type LeagueKey =
   | "efl-cup"
   | "dfb-pokal"
   | "coppa-italia"
-  | "coupe-de-france";
+  | "coupe-de-france"
+  | "turkish-cup"
+  | "supercoppa";
 
 // football-data.org (jadval, to'purarlar bilan) | TheSportsDB | faqat ESPN (o'yinlar, natijalar, jadval)
 export type LeagueSource = "football-data" | "thesportsdb" | "espn";
@@ -112,6 +114,8 @@ export type LeagueDef = {
   footballDataCode?: string; // football-data.org musobaqa kodi (source: "football-data")
   theSportsDbMatch?: RegExp; // TheSportsDB'dagi strLeague nomiga moslashtirish uchun (source: "thesportsdb")
   theSportsDbId?: string; // TheSportsDB liga raqami (bilsak): logotipni shu orqali to'g'ridan-to'g'ri topamiz
+  apiFootball?: { id: number; name: RegExp }; // API-Football liga raqami va nomi (ikkalasi mos kelsagina o'yinlar olinadi)
+  espnAlt?: string[]; // ESPN kodi aniq bo'lmagan musobaqalar uchun zaxira kodlar (birinchisi ishlamasa sinaladi)
   espnSlug?: string; // ESPN'dagi liga kodi (lib/espn.ts): kalitsiz, TheSportsDB ishlamaganda asosiy manba
   aliases: string[]; // maqola tegi/sarlavhasida shu so'zlar uchrasa, maqola shu ligaga tegishli hisoblanadi
   group: LeagueGroup; // sayt bo'limi
@@ -127,8 +131,8 @@ export const FOOTBALL_LEAGUES: LeagueDef[] = [
   { key: "bundesliga", label: "Germaniya - Bundesliga", source: "football-data", short: "BL", color: "#C8102E", sub: "Germaniya", footballDataCode: "BL1", espnSlug: "ger.1", group: "top", category: "chempionatlar", aliases: ["bundesliga","germaniya bundesligasi"] },
   { key: "ligue-1", label: "Fransiya - Ligue 1", source: "football-data", short: "L1", color: "#1F3A8A", sub: "Fransiya", footballDataCode: "FL1", espnSlug: "fra.1", group: "top", category: "chempionatlar", aliases: ["ligue 1","liga 1","fransiya ligue 1"] },
   { key: "champions-league", label: "UEFA Chempionlar Ligasi", source: "football-data", short: "UCL", color: "#0B1F5C", sub: "Yevropa", footballDataCode: "CL", espnSlug: "uefa.champions", group: "kuboklar", category: "chempionatlar", aliases: ["chempionlar ligasi","champions league","uefa chempionlar ligasi","uefa champions league"] },
-  { key: "europa-league", label: "UEFA Yevropa Ligasi", source: "thesportsdb", short: "UEL", color: "#E8771A", sub: "Yevropa", theSportsDbMatch: /europa league/i, espnSlug: "uefa.europa", group: "kuboklar", category: "chempionatlar", aliases: ["yevropa ligasi","europa league","uefa yevropa ligasi","uefa europa league"] },
-  { key: "conference-league", label: "UEFA Konferensiya Ligasi", source: "espn", short: "UECL", color: "#1E9E5A", sub: "Yevropa", espnSlug: "uefa.europa.conf", group: "kuboklar", category: "chempionatlar", aliases: ["konferensiya ligasi","conference league","uefa konferensiya ligasi"] },
+  { key: "europa-league", label: "UEFA Yevropa Ligasi", source: "thesportsdb", short: "UEL", color: "#E8771A", sub: "Yevropa", theSportsDbMatch: /europa league/i, apiFootball: { id: 3, name: /^uefa europa league$|^europa league$/i }, espnSlug: "uefa.europa", group: "kuboklar", category: "chempionatlar", aliases: ["yevropa ligasi","europa league","uefa yevropa ligasi","uefa europa league"] },
+  { key: "conference-league", label: "UEFA Konferensiya Ligasi", source: "espn", short: "UECL", color: "#1E9E5A", sub: "Yevropa", apiFootball: { id: 848, name: /conference/i }, espnSlug: "uefa.europa.conf", group: "kuboklar", category: "chempionatlar", aliases: ["konferensiya ligasi","conference league","uefa konferensiya ligasi"] },
   { key: "uzbekistan", label: "O'zbekiston Superligasi", source: "thesportsdb", short: "UZ", color: "#0F8FB8", sub: "O'zbekiston", theSportsDbMatch: /uzbekistan/i, theSportsDbId: "4794", espnSlug: "uzb.1", group: "uzbekiston", category: "uzbekiston", aliases: ["superliga","o'zbekiston superligasi","uzbekistan super league","o'zbekiston chempionati"] },
   { key: "afc-champions", label: "AFC Chempionlar Ligasi", source: "espn", short: "ACL", color: "#B8860B", sub: "Osiyo", espnSlug: "afc.champions", group: "uzbekiston", category: "uzbekiston", aliases: ["afc chempionlar ligasi","afc champions league","osiyo chempionlar ligasi"] },
   { key: "afc-cup", label: "AFC Chempionlar Ligasi 2", source: "espn", short: "AC2", color: "#7A5C12", sub: "Osiyo", espnSlug: "afc.cup", group: "uzbekiston", category: "uzbekiston", aliases: ["afc kubogi","afc cup","afc chempionlar ligasi 2"] },
@@ -142,7 +146,7 @@ export const FOOTBALL_LEAGUES: LeagueDef[] = [
   { key: "championship", label: "Angliya - Chempionship", source: "football-data", short: "EFL", color: "#0C2D5E", sub: "Angliya", footballDataCode: "ELC", espnSlug: "eng.2", group: "boshqa", category: "chempionatlar", aliases: ["chempionship","championship","efl chempionship"] },
   { key: "eredivisie", label: "Niderlandiya - Eredivisie", source: "football-data", short: "ERE", color: "#E4572E", sub: "Niderlandiya", footballDataCode: "DED", espnSlug: "ned.1", group: "boshqa", category: "chempionatlar", aliases: ["eredivisie","niderlandiya chempionati"] },
   { key: "primeira-liga", label: "Portugaliya - Primeira Liga", source: "football-data", short: "PRI", color: "#0B6E4F", sub: "Portugaliya", footballDataCode: "PPL", espnSlug: "por.1", group: "boshqa", category: "chempionatlar", aliases: ["primeira liga","portugaliya chempionati"] },
-  { key: "super-lig", label: "Turkiya - Super Liga", source: "espn", short: "TSL", color: "#C8102E", sub: "Turkiya", espnSlug: "tur.1", group: "boshqa", category: "chempionatlar", aliases: ["super liga turkiya","turkiya super ligasi","super lig"] },
+  { key: "super-lig", label: "Turkiya - Super Liga", source: "espn", short: "TSL", color: "#C8102E", sub: "Turkiya", apiFootball: { id: 203, name: /s[uü]per lig/i }, espnSlug: "tur.1", group: "boshqa", category: "chempionatlar", aliases: ["super liga turkiya","turkiya super ligasi","super lig"] },
   { key: "saudi-pro-league", label: "Saudiya Arabistoni - Pro Liga", source: "espn", short: "SPL", color: "#0B7A3E", sub: "Saudiya Arabistoni", espnSlug: "ksa.1", group: "boshqa", category: "chempionatlar", aliases: ["saudiya pro ligasi","saudi pro league"] },
   { key: "mls", label: "AQSh - MLS", source: "espn", short: "MLS", color: "#1D2A57", sub: "AQSh", espnSlug: "usa.1", group: "boshqa", category: "chempionatlar", aliases: ["mls","major league soccer"] },
   { key: "brasileirao", label: "Braziliya - Brasileirao", source: "football-data", short: "BRA", color: "#2E8B2E", sub: "Braziliya", footballDataCode: "BSA", espnSlug: "bra.1", group: "boshqa", category: "chempionatlar", aliases: ["brasileirao","braziliya chempionati"] },
@@ -153,6 +157,8 @@ export const FOOTBALL_LEAGUES: LeagueDef[] = [
   { key: "dfb-pokal", label: "Germaniya - DFB kubogi", source: "espn", short: "DFB", color: "#B3141D", sub: "Germaniya", espnSlug: "ger.dfb_pokal", group: "milliy-kuboklar", category: "chempionatlar", aliases: ["dfb kubogi","germaniya kubogi","dfb pokal"] },
   { key: "coppa-italia", label: "Italiya - Kubok", source: "espn", short: "CIT", color: "#1A6FB5", sub: "Italiya", espnSlug: "ita.coppa_italia", group: "milliy-kuboklar", category: "chempionatlar", aliases: ["italiya kubogi","coppa italia"] },
   { key: "coupe-de-france", label: "Fransiya - Kubok", source: "espn", short: "CDF", color: "#1F4E9C", sub: "Fransiya", espnSlug: "fra.coupe_de_france", group: "milliy-kuboklar", category: "chempionatlar", aliases: ["fransiya kubogi","coupe de france"] },
+  { key: "turkish-cup", label: "Turkiya - Kubok", source: "espn", short: "TUK", color: "#B3141D", sub: "Turkiya", apiFootball: { id: 206, name: /turkish cup|t[uü]rkiye kupas/i }, espnSlug: "tur.cup", espnAlt: ["tur.turkish_cup", "tur.ziraat_cup"], theSportsDbMatch: /turkish cup|turkiye kupasi|ziraat/i, group: "milliy-kuboklar", category: "chempionatlar", aliases: ["turkiya kubogi","ziraat kubogi","turkish cup","ziraat turkiye kupasi"] },
+  { key: "supercoppa", label: "Italiya - Superkubok", source: "espn", short: "ISC", color: "#0F4C81", sub: "Italiya", apiFootball: { id: 547, name: /super ?cup|supercoppa/i }, espnSlug: "ita.super_cup", espnAlt: ["ita.supercoppa"], theSportsDbMatch: /supercoppa|italian super cup/i, group: "milliy-kuboklar", category: "chempionatlar", aliases: ["italiya superkubogi","superkubok","supercoppa","italian super cup"] },
 ];
 
 // O'yinlar markazidagi yon panel va "Ligalar" sahifasi uchun ro'yxat (faqat futbol musobaqalari).

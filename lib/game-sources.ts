@@ -5,6 +5,7 @@
 
 import { fetchFootballDataLeagueGames } from "./football-data";
 import { fetchEspnSoccerGames } from "./espn";
+import { fetchApiFootballGames } from "./api-football";
 import { dateTashkent } from "./format";
 import { upsertGames } from "./game-sync";
 import { seasonOf, upsertMatches, type LeagueMatch } from "./league-store";
@@ -35,6 +36,8 @@ export async function fetchLeagueGamesAny(def: LeagueDef, date: string): Promise
   if (def.source === "football-data") return fetchFootballDataLeagueGames(def, date);
   const sources: Source[] = [];
   if (def.espnSlug) sources.push({ name: "ESPN", run: () => fetchEspnSoccerGames(def, date) });
+  for (const alt of def.espnAlt ?? []) sources.push({ name: `ESPN(${alt})`, run: () => fetchEspnSoccerGames({ ...def, espnSlug: alt }, date) });
+  if (def.apiFootball && process.env.API_FOOTBALL_KEY) sources.push({ name: "API-Football", run: () => fetchApiFootballGames(def, date) });
   if (def.theSportsDbMatch) sources.push({ name: "TheSportsDB", run: () => fetchTheSportsDbLeagueGames(def, date) });
   return firstWithGames(sources);
 }

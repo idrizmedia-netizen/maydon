@@ -85,6 +85,8 @@ const CUP_HOME: Record<string, string[]> = {
   "dfb-pokal": ["bundesliga"],
   "coppa-italia": ["serie-a"],
   "coupe-de-france": ["ligue-1"],
+  "turkish-cup": ["super-lig"],
+  supercoppa: ["serie-a"],
 };
 
 const DOMESTIC_GROUPS = new Set(["top", "boshqa", "uzbekiston"]);
