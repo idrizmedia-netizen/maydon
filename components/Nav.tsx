@@ -2,21 +2,16 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { visibleCategories } from "@/lib/config";
 
 export default function Nav() {
   const pathname = usePathname();
 
   const items = [
     { href: "/", label: "Bosh sahifa", color: "var(--ink)", active: pathname === "/" },
-    { href: "/oyinlar", label: "O'yinlar", color: "var(--ink)", active: pathname === "/oyinlar" || pathname.startsWith("/oyinlar/") || pathname.startsWith("/jamoa/") },
     { href: "/hisobni-top", label: "Hisobni top", color: "var(--hl)", active: pathname.startsWith("/hisobni-top") },
-    ...visibleCategories.map((c) => ({
-      href: `/kategoriya/${c.slug}`,
-      label: c.name,
-      color: c.color,
-      active: pathname === `/kategoriya/${c.slug}`,
-    })),
+    { href: "/oyinlar", label: "O'yinlar", color: "var(--ink)", active: pathname === "/oyinlar" || pathname.startsWith("/jamoa/") },
+    { href: "/oyinlar/ligalar", label: "Musobaqalar", color: "var(--ink)", active: pathname.startsWith("/oyinlar/ligalar") },
+    { href: "/yangiliklar", label: "Yangiliklar", color: "var(--ink)", active: pathname === "/yangiliklar" || pathname.startsWith("/kategoriya/") || pathname.startsWith("/yangilik/") },
     { href: "/video", label: "Video", color: "var(--ink)", active: pathname === "/video" },
     { href: "/photo", label: "Foto", color: "var(--ink)", active: pathname === "/photo" },
   ];
