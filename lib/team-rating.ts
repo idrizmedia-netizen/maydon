@@ -87,6 +87,13 @@ const CUP_HOME: Record<string, string[]> = {
   "coupe-de-france": ["ligue-1"],
   "turkish-cup": ["super-lig"],
   supercoppa: ["serie-a"],
+  "community-shield": ["premier-league"],
+  "supercopa-espana": ["la-liga"],
+  "dfl-supercup": ["bundesliga"],
+  "trophee-champions": ["ligue-1"],
+  "turkish-super-cup": ["super-lig"],
+  "portugal-supertaca": ["primeira-liga"],
+  "johan-cruyff-shield": ["eredivisie"],
 };
 
 const DOMESTIC_GROUPS = new Set(["top", "boshqa", "uzbekiston"]);

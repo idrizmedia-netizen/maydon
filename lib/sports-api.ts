@@ -87,7 +87,18 @@ export type LeagueKey =
   | "coppa-italia"
   | "coupe-de-france"
   | "turkish-cup"
-  | "supercoppa";
+  | "supercoppa"
+  | "la-liga-2"
+  | "serie-b"
+  | "bundesliga-2"
+  | "ligue-2"
+  | "supercopa-espana"
+  | "dfl-supercup"
+  | "trophee-champions"
+  | "community-shield"
+  | "turkish-super-cup"
+  | "portugal-supertaca"
+  | "johan-cruyff-shield";
 
 // football-data.org (jadval, to'purarlar bilan) | TheSportsDB | faqat ESPN (o'yinlar, natijalar, jadval)
 export type LeagueSource = "football-data" | "thesportsdb" | "espn";
@@ -159,6 +170,17 @@ export const FOOTBALL_LEAGUES: LeagueDef[] = [
   { key: "coupe-de-france", label: "Fransiya - Kubok", source: "espn", short: "CDF", color: "#1F4E9C", sub: "Fransiya", espnSlug: "fra.coupe_de_france", group: "milliy-kuboklar", category: "chempionatlar", aliases: ["fransiya kubogi","coupe de france"] },
   { key: "turkish-cup", label: "Turkiya - Kubok", source: "espn", short: "TUK", color: "#B3141D", sub: "Turkiya", apiFootball: { id: 206, name: /turkish cup|t[uü]rkiye kupas/i }, espnSlug: "tur.cup", espnAlt: ["tur.turkish_cup", "tur.ziraat_cup"], theSportsDbMatch: /turkish cup|turkiye kupasi|ziraat/i, group: "milliy-kuboklar", category: "chempionatlar", aliases: ["turkiya kubogi","ziraat kubogi","turkish cup","ziraat turkiye kupasi"] },
   { key: "supercoppa", label: "Italiya - Superkubok", source: "espn", short: "ISC", color: "#0F4C81", sub: "Italiya", apiFootball: { id: 547, name: /super ?cup|supercoppa/i }, espnSlug: "ita.super_cup", espnAlt: ["ita.supercoppa"], theSportsDbMatch: /supercoppa|italian super cup/i, group: "milliy-kuboklar", category: "chempionatlar", aliases: ["italiya superkubogi","superkubok","supercoppa","italian super cup"] },
+  { key: "la-liga-2", label: "Ispaniya - La Liga 2", source: "espn", short: "LL2", color: "#E3772F", sub: "Ispaniya", espnSlug: "esp.2", espnAlt: ["esp.segunda"], theSportsDbMatch: /spanish la liga 2|segunda divisi/i, group: "boshqa", category: "chempionatlar", aliases: ["la liga 2","segunda","ispaniya ikkinchi liga"] },
+  { key: "serie-b", label: "Italiya - Seriya B", source: "espn", short: "SB", color: "#2D8BC9", sub: "Italiya", espnSlug: "ita.2", theSportsDbMatch: /italian serie b/i, group: "boshqa", category: "chempionatlar", aliases: ["seriya b","serie b","italiya seriya b"] },
+  { key: "bundesliga-2", label: "Germaniya - 2. Bundesliga", source: "espn", short: "BL2", color: "#D8434E", sub: "Germaniya", espnSlug: "ger.2", theSportsDbMatch: /2\. bundesliga|german 2/i, group: "boshqa", category: "chempionatlar", aliases: ["2 bundesliga","bundesliga 2","germaniya ikkinchi bundesliga"] },
+  { key: "ligue-2", label: "Fransiya - Ligue 2", source: "espn", short: "L2", color: "#3F5FB0", sub: "Fransiya", espnSlug: "fra.2", theSportsDbMatch: /french ligue 2/i, group: "boshqa", category: "chempionatlar", aliases: ["ligue 2","fransiya ligue 2"] },
+  { key: "community-shield", label: "Angliya - Superkubok", source: "espn", short: "ECS", color: "#1D3E8A", sub: "Angliya", espnSlug: "eng.charity", espnAlt: ["eng.community_shield"], theSportsDbMatch: /community shield/i, group: "milliy-kuboklar", category: "chempionatlar", aliases: ["angliya superkubogi","community shield","charity shield"] },
+  { key: "supercopa-espana", label: "Ispaniya - Superkubok", source: "espn", short: "SUP", color: "#C41E2D", sub: "Ispaniya", espnSlug: "esp.super_cup", espnAlt: ["esp.supercopa"], theSportsDbMatch: /supercopa|spanish super cup/i, group: "milliy-kuboklar", category: "chempionatlar", aliases: ["ispaniya superkubogi","supercopa","spanish super cup"] },
+  { key: "dfl-supercup", label: "Germaniya - Superkubok", source: "espn", short: "DSC", color: "#9E1B26", sub: "Germaniya", espnSlug: "ger.super_cup", espnAlt: ["ger.supercup"], theSportsDbMatch: /german super cup|dfl.supercup/i, group: "milliy-kuboklar", category: "chempionatlar", aliases: ["germaniya superkubogi","dfl supercup","german super cup"] },
+  { key: "trophee-champions", label: "Fransiya - Superkubok", source: "espn", short: "FSC", color: "#2A4FA3", sub: "Fransiya", espnSlug: "fra.super_cup", espnAlt: ["fra.trophee_champions"], theSportsDbMatch: /trophee des champions|french super cup/i, group: "milliy-kuboklar", category: "chempionatlar", aliases: ["fransiya superkubogi","trophee des champions"] },
+  { key: "turkish-super-cup", label: "Turkiya - Superkubok", source: "espn", short: "TSC", color: "#A5121B", sub: "Turkiya", espnSlug: "tur.super_cup", espnAlt: ["tur.supercup"], theSportsDbMatch: /turkish super cup/i, group: "milliy-kuboklar", category: "chempionatlar", aliases: ["turkiya superkubogi","turkish super cup"] },
+  { key: "portugal-supertaca", label: "Portugaliya - Superkubok", source: "espn", short: "PSC", color: "#0B6E4F", sub: "Portugaliya", espnSlug: "por.super_cup", espnAlt: ["por.supertaca"], theSportsDbMatch: /supertaca|portuguese super cup/i, group: "milliy-kuboklar", category: "chempionatlar", aliases: ["portugaliya superkubogi","supertaca"] },
+  { key: "johan-cruyff-shield", label: "Niderlandiya - Superkubok", source: "espn", short: "NSC", color: "#E4572E", sub: "Niderlandiya", espnSlug: "ned.super_cup", espnAlt: ["ned.supercup"], theSportsDbMatch: /johan cruijff|johan cruyff|dutch super cup/i, group: "milliy-kuboklar", category: "chempionatlar", aliases: ["niderlandiya superkubogi","johan cruyff shield"] },
 ];
 
 // O'yinlar markazidagi yon panel va "Ligalar" sahifasi uchun ro'yxat (faqat futbol musobaqalari).
