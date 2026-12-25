@@ -13,7 +13,8 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
       headers: {
         "Content-Type": `image/${type}`,
         // Rasm manzili har safar yangi bo'ladi, shuning uchun uzoq keshlash xavfsiz
-        "Cache-Control": "public, max-age=31536000, immutable",
+        // s-maxage: Vercel CDN ham saqlasin, aks holda har bir rasm uchun funksiya va baza chaqiriladi
+        "Cache-Control": "public, max-age=31536000, s-maxage=31536000, immutable",
       },
     });
   } catch {
