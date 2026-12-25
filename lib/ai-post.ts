@@ -1,5 +1,6 @@
 // AI post: bazadagi jadvaldan Gemini matn yozadi, kod raqamlarni tekshiradi. Kunlik limit va avto rejim admin -> AI postlar.
 import { renderAiCard, type CardRow } from "./ai-card";
+import { rssItems, wikiClub, type SourceItem } from "./ai-sources";
 import { saveArticle } from "./articles";
 import { storeImage } from "./auto-article";
 import { dateTashkent, todayTashkent } from "./format";
@@ -42,7 +43,7 @@ async function pickData() {
     const facts = sorted.map(
       (r) => `${shortTeamName(r.team)}: ${r.pos}-o'rin, ${r.points} ochko, ${r.played} o'yin, ${r.won} g'alaba, ${r.draw} durang, ${r.lost} mag'lubiyat, ${r.gf} gol urgan, ${r.ga} gol o'tkazgan`,
     );
-    const rows = sorted.slice(0, 3).map((r) => ({ team: shortTeamName(r.team), value: t === 1 ? `${r.gf} gol` : t === 2 ? `${r.ga} o'tkazgan` : `${r.points} ochko` }));
+    const rows = sorted.slice(0, 3).map((r) => ({ crest: r.crest, team: shortTeamName(r.team), value: t === 1 ? `${r.gf} gol` : t === 2 ? `${r.ga} o'tkazgan` : `${r.points} ochko` }));
     return { league: l, topic: TOPICS[t], facts: facts.join("\n"), rows };
   }
   throw new Error("Yangi jadval ma'lumoti topilmadi (avval jadvallarni yangilang).");
@@ -71,23 +72,72 @@ async function askGemini(prompt: string): Promise<{ title: string; excerpt: stri
   return { title: String(out.title), excerpt: String(out.excerpt), content: String(out.content) };
 }
 
-export async function createDraft(): Promise<AiDraft> {
+export type AiKind = "jadval" | "yangilik" | "tarix";
+type Text = { title: string; excerpt: string; content: string };
+type Base = Text & { label: string; color: string; rows: CardRow[] };
+
+// Manbada yo'q raqam chiqsa, bir marta qayta so'raladi, keyin to'xtatiladi
+async function checked(prompt: string, data: string): Promise<Text> {
+  const allowed = new Set(numbers(data));
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const out = await askGemini(prompt);
+    if (!numbers(`${out.title} ${out.excerpt} ${out.content}`).some((n) => !allowed.has(n))) return out;
+  }
+  throw new Error("AI manbada yo'q raqam yozdi, post to'xtatildi. Qayta urinib ko'ring.");
+}
+
+async function saveDraft(base: Base): Promise<AiDraft> {
+  const draft: AiDraft = { ...base, image: await storeImage(await renderAiCard(base)) };
+  await kvSet("ai:draft", JSON.stringify(draft));
+  return draft;
+}
+
+async function fromSource(kind: "yangilik" | "tarix"): Promise<AiDraft> {
+  const used: string[] = JSON.parse((await kvGet("ai:used", { fresh: true })) || "[]");
+  let item: SourceItem | undefined;
+  let crest: CardRow | undefined;
+  if (kind === "yangilik") {
+    const fresh = (await rssItems()).filter((i) => !used.includes(i.link));
+    item = fresh[Math.floor(Math.random() * fresh.length)];
+  } else {
+    for (let i = 0; i < 4 && !item; i++) {
+      const d = await pickData();
+      const team = d.rows[Math.floor(Math.random() * d.rows.length)];
+      const page = await wikiClub(team.team);
+      if (page && !used.includes(page.link)) [item, crest] = [page, { team: team.team, value: "", crest: team.crest }];
+    }
+  }
+  if (!item) throw new Error("Yangi material topilmadi. Keyinroq urinib ko'ring.");
+  const data = `${item.title}\n${item.text}`;
+  const out = await checked(
+    `Sen o'zbek sport jurnalistisan. Quyidagi inglizcha materialdan ${kind === "tarix" ? "klub haqida eng qiziqarli faktlarni tanlab" : "futbol xabarini"} o'z so'zlaring bilan, lotin yozuvida o'zbekcha qiziqarli post yoz. Jumlalarni so'zma-so'z tarjima qilma.
+Qoidalar: materialda yo'q fakt va raqam qo'shma; sonlarni materialdagidek raqam bilan yoz; mish-mish bo'lsa, mish-mish ekanini ayt.
+JSON qaytar: {"title": "70 belgigacha", "excerpt": "1-2 gap", "content": "2-3 qisqa abzats, markdown"}
+Material:\n${data}`,
+    data,
+  );
+  const host = new URL(item.link).hostname.replace(/^www\./, "");
+  const draft = await saveDraft({
+    ...out,
+    excerpt: `${out.excerpt}\n\nManba: ${host}`,
+    content: `${out.content}\n\nManba: [${host}](${item.link})`,
+    label: kind === "tarix" ? "Qiziqarli fakt" : "Jahon futboli",
+    color: "#F5C518",
+    rows: crest ? [crest] : [],
+  });
+  await kvSet("ai:used", JSON.stringify([item.link, ...used].slice(0, 200)));
+  return draft;
+}
+
+export async function createDraft(kind: AiKind = "jadval"): Promise<AiDraft> {
+  if (kind !== "jadval") return fromSource(kind);
   const d = await pickData();
   const data = `${d.league.label}\n${d.facts}`;
   const prompt = `Sen o'zbek sport jurnalistisan. Mavzu: ${d.topic}. Faqat quyidagi ma'lumotdan foydalanib, lotin yozuvida qiziqarli tahliliy post yoz.
 Qoidalar: yangi raqam, fakt, futbolchi yoki tarix qo'shma; raqamlarni hisoblab chiqarma (ayirma, o'rtacha yozma); sonlarni raqam bilan yoz.
 JSON qaytar: {"title": "70 belgigacha", "excerpt": "1-2 gap", "content": "3-4 qisqa abzats, markdown"}
 Ma'lumot:\n${data}`;
-  const allowed = new Set(numbers(data));
-  for (let attempt = 0; attempt < 2; attempt++) {
-    const out = await askGemini(prompt);
-    if (numbers(`${out.title} ${out.excerpt} ${out.content}`).some((n) => !allowed.has(n))) continue;
-    const base = { ...out, label: d.league.label, color: d.league.color, rows: d.rows };
-    const draft: AiDraft = { ...base, image: await storeImage(await renderAiCard(base)) };
-    await kvSet("ai:draft", JSON.stringify(draft));
-    return draft;
-  }
-  throw new Error("AI manbada yo'q raqam yozdi, post to'xtatildi. Qayta urinib ko'ring.");
+  return saveDraft({ ...(await checked(prompt, data)), label: d.league.label, color: d.league.color, rows: d.rows });
 }
 
 export async function publishDraft(edit?: { title: string; excerpt: string; content: string }): Promise<void> {
