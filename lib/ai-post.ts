@@ -14,15 +14,15 @@ export type AiDraft = { title: string; excerpt: string; content: string; label: 
 export const MAX_LIMIT = 10;
 
 export async function getAiConfig(): Promise<AiConfig> {
-  const c = JSON.parse((await kvGet("ai:cfg")) || "{}");
+  const c = JSON.parse((await kvGet("ai:cfg", { fresh: true })) || "{}");
   return { auto: c.auto === true, limit: Number.isInteger(c.limit) ? c.limit : 2 };
 }
 export const saveAiConfig = (c: AiConfig) =>
   kvSet("ai:cfg", JSON.stringify({ auto: c.auto, limit: Math.max(0, Math.min(MAX_LIMIT, Math.trunc(c.limit) || 0)) }));
 
 const countKey = () => `ai:count:${dateTashkent(0)}`;
-export const sentToday = async () => Number(await kvGet(countKey())) || 0;
-export const getDraft = async (): Promise<AiDraft | null> => JSON.parse((await kvGet("ai:draft")) || "null");
+export const sentToday = async () => Number(await kvGet(countKey(), { fresh: true })) || 0;
+export const getDraft = async (): Promise<AiDraft | null> => JSON.parse((await kvGet("ai:draft", { fresh: true })) || "null");
 export const deleteDraft = () => kvDel("ai:draft");
 
 const TOPICS = ["chempionlik poygasi", "eng samarali hujumlar", "eng mustahkam himoyalar"];
