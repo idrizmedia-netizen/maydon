@@ -1,4 +1,5 @@
 import { getAiConfig, getDraft, MAX_LIMIT, sentToday } from "@/lib/ai-post";
+import SubmitButton from "./SubmitButton";
 import { autoAction, createAction, limitAction, removeAction, sendAction } from "./actions";
 
 export const metadata = { title: "AI postlar" };
@@ -17,20 +18,20 @@ export default async function AiPage({ searchParams }: { searchParams: Promise<{
 
       <div className="flex flex-wrap items-end gap-4">
         <form action={autoAction}>
-          <button className={btn}>{cfg.auto ? "Avtomatik: YOQILGAN (o'chirish)" : "Avtomatik: o'chiq (yoqish)"}</button>
+          <SubmitButton className={btn}>{cfg.auto ? "Avtomatik: YOQILGAN (o'chirish)" : "Avtomatik: o'chiq (yoqish)"}</SubmitButton>
         </form>
         <form action={limitAction} className="flex items-end gap-2">
           <label className="text-sm font-semibold">
             Kunlik limit (0–{MAX_LIMIT})
             <input key={cfg.limit} name="limit" type="number" min={0} max={MAX_LIMIT} defaultValue={cfg.limit} className={`${input} mt-1 !w-28 block`} />
           </label>
-          <button className={btn}>Saqlash</button>
+          <SubmitButton className={btn}>Saqlash</SubmitButton>
         </form>
         <p className="text-muted">Bugun yuborildi: {sent} / {cfg.limit}</p>
       </div>
 
       <form action={createAction}>
-        <button className={btn}>AI post tayyorlash</button>
+        <SubmitButton className={btn}>AI post tayyorlash</SubmitButton>
       </form>
 
       {draft && (
@@ -41,8 +42,8 @@ export default async function AiPage({ searchParams }: { searchParams: Promise<{
           <textarea name="excerpt" aria-label="Qisqa matn" defaultValue={draft.excerpt} key={draft.excerpt} required rows={3} className={input} />
           <textarea name="content" aria-label="Maqola matni" defaultValue={draft.content} key={draft.content} required rows={12} className={input} />
           <div className="flex gap-3">
-            <button className={btn}>Telegram'ga yuborish</button>
-            <button formAction={removeAction} formNoValidate className="font-semibold text-[#C93B3B]">O'chirish</button>
+            <SubmitButton className={btn}>Telegram'ga yuborish</SubmitButton>
+            <SubmitButton formAction={removeAction} formNoValidate className="font-semibold text-[#C93B3B]">O'chirish</SubmitButton>
           </div>
         </form>
       )}
