@@ -26,7 +26,7 @@ import { FOOTBALL_LEAGUES, tashkentDate } from "@/lib/sports-api";
 import { scheduleAutoSync } from "@/lib/auto-sync";
 
 export const dynamic = "force-dynamic";
-export const maxDuration = 30; // avtomatik yangilash javobdan keyin ishlaydi
+export const maxDuration = 60; // avtomatik yangilash javobdan keyin ishlaydi
 
 type Props = {
   params: Promise<{ liga: string }>;
