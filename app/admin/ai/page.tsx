@@ -1,0 +1,51 @@
+import { getAiConfig, getDraft, MAX_LIMIT, sentToday } from "@/lib/ai-post";
+import { autoAction, createAction, limitAction, removeAction, sendAction } from "./actions";
+
+export const metadata = { title: "AI postlar" };
+export const dynamic = "force-dynamic";
+export const maxDuration = 60;
+
+const btn = "rounded bg-hl px-4 py-2 font-bold text-ink hover:opacity-90";
+const input = "w-full rounded border border-line bg-surface px-3 py-2";
+
+export default async function AiPage({ searchParams }: { searchParams: Promise<{ msg?: string }> }) {
+  const [{ msg }, cfg, draft, sent] = await Promise.all([searchParams, getAiConfig(), getDraft(), sentToday()]);
+  return (
+    <div className="space-y-6">
+      <h1 className="text-2xl font-extrabold">AI postlar</h1>
+      {msg && <p role="status" className="rounded border border-line bg-surface p-3">{msg}</p>}
+
+      <div className="flex flex-wrap items-end gap-4">
+        <form action={autoAction}>
+          <button className={btn}>{cfg.auto ? "Avtomatik: YOQILGAN (o'chirish)" : "Avtomatik: o'chiq (yoqish)"}</button>
+        </form>
+        <form action={limitAction} className="flex items-end gap-2">
+          <label className="text-sm font-semibold">
+            Kunlik limit (0–{MAX_LIMIT})
+            <input key={cfg.limit} name="limit" type="number" min={0} max={MAX_LIMIT} defaultValue={cfg.limit} className={`${input} mt-1 !w-28 block`} />
+          </label>
+          <button className={btn}>Saqlash</button>
+        </form>
+        <p className="text-muted">Bugun yuborildi: {sent} / {cfg.limit}</p>
+      </div>
+
+      <form action={createAction}>
+        <button className={btn}>AI post tayyorlash</button>
+      </form>
+
+      {draft && (
+        <form action={sendAction} className="space-y-3">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={draft.image} alt="" className="w-full max-w-xl rounded" />
+          <input name="title" aria-label="Sarlavha" defaultValue={draft.title} key={draft.title} required className={input} />
+          <textarea name="excerpt" aria-label="Qisqa matn" defaultValue={draft.excerpt} key={draft.excerpt} required rows={3} className={input} />
+          <textarea name="content" aria-label="Maqola matni" defaultValue={draft.content} key={draft.content} required rows={12} className={input} />
+          <div className="flex gap-3">
+            <button className={btn}>Telegram'ga yuborish</button>
+            <button formAction={removeAction} formNoValidate className="font-semibold text-[#C93B3B]">O'chirish</button>
+          </div>
+        </form>
+      )}
+    </div>
+  );
+}
