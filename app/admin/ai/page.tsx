@@ -30,9 +30,20 @@ export default async function AiPage({ searchParams }: { searchParams: Promise<{
         <p className="text-muted">Bugun yuborildi: {sent} / {cfg.limit}</p>
       </div>
 
-      <form action={createAction}>
-        <SubmitButton className={btn}>AI post tayyorlash</SubmitButton>
-      </form>
+      <div className="flex flex-wrap gap-3">
+        {(
+          [
+            ["jadval", "Jadval tahlili"],
+            ["yangilik", "Jahon yangiligi"],
+            ["tarix", "Qiziqarli fakt"],
+          ] as const
+        ).map(([kind, label]) => (
+          <form key={kind} action={createAction.bind(null, kind)}>
+            <SubmitButton className={btn}>{label}</SubmitButton>
+          </form>
+        ))}
+      </div>
+      <p className="text-sm text-muted">Avtomatik rejim faqat jadval tahlilini yuboradi. Qolgan ikkitasini manbasi bilan solishtirib, o'zingiz tasdiqlang.</p>
 
       {draft && (
         <form action={sendAction} className="space-y-3">

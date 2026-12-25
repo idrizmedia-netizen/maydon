@@ -2,7 +2,7 @@
 
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
-import { createDraft, deleteDraft, getAiConfig, publishDraft, saveAiConfig } from "@/lib/ai-post";
+import { type AiKind, createDraft, deleteDraft, getAiConfig, publishDraft, saveAiConfig } from "@/lib/ai-post";
 import { SESSION_COOKIE, verifySession } from "@/lib/auth";
 
 async function run(job: () => Promise<unknown>, ok: string) {
@@ -16,8 +16,8 @@ async function run(job: () => Promise<unknown>, ok: string) {
   redirect(`/admin/ai?msg=${encodeURIComponent(msg)}`);
 }
 
-export async function createAction() {
-  await run(createDraft, "Qoralama tayyor");
+export async function createAction(kind: AiKind) {
+  await run(() => createDraft(kind), "Qoralama tayyor");
 }
 export async function sendAction(f: FormData) {
   const s = (k: string) => String(f.get(k) ?? "").trim();
