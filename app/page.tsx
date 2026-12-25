@@ -3,7 +3,7 @@ import ArticleCard from "@/components/ArticleCard";
 import GamesWidget from "@/components/GamesWidget";
 import ArticleRow from "@/components/ArticleRow";
 import { getAllArticles, getArticlesByMedia, getMostViewed } from "@/lib/articles";
-import { getGames } from "@/lib/games";
+import { getGamesForView } from "@/lib/games";
 import Image from "next/image";
 import LeagueBadge from "@/components/LeagueBadge";
 import { dateTashkent, formatDate, formatViews, todayTashkent } from "@/lib/format";
@@ -17,17 +17,23 @@ import { USER_SESSION_COOKIE, verifyUserSession } from "@/lib/user-auth";
 import { getUserById } from "@/lib/users";
 import { cookies } from "next/headers";
 
-export const maxDuration = 30; // o'yinlarni avtomatik yangilash javobdan keyin ishlaydi
+export const maxDuration = 60; // o'yinlarni avtomatik yangilash javobdan keyin ishlaydi
 
 export default async function HomePage() {
   scheduleAutoSync();
-  const all = await getAllArticles();
-  const games = await getGames().catch(() => []);
-
-  // Kirgan foydalanuvchining sevimli jamoalari (bo'lsa): ularning o'yinlari birinchi chiqadi va alohida blok ko'rsatiladi.
-  const userId = await verifyUserSession((await cookies()).get(USER_SESSION_COOKIE)?.value);
-  const favs = userId ? (await getUserById(userId))?.favTeams ?? [] : [];
-  const favBriefs = await getTeamBriefs(favs).catch(() => []);
+  // Bir-biriga bog'liq bo'lmagan so'rovlar parallel ketadi (sahifa tezroq chiqadi).
+  const favsPromise = (async () => {
+    const userId = await verifyUserSession((await cookies()).get(USER_SESSION_COOKIE)?.value);
+    // Kirgan foydalanuvchining sevimli jamoalari (bo'lsa): ularning o'yinlari birinchi chiqadi va alohida blok ko'rsatiladi.
+    const favs = userId ? (await getUserById(userId))?.favTeams ?? [] : [];
+    return { favs, favBriefs: await getTeamBriefs(favs).catch(() => []) };
+  })();
+  const [all, games, logos, { favs, favBriefs }] = await Promise.all([
+    getAllArticles(),
+    getGamesForView(todayTashkent()).catch(() => []),
+    getLeagueLogos().catch(() => ({} as Record<string, string>)),
+    favsPromise,
+  ]);
 
   const orgJsonLd = {
     "@context": "https://schema.org",
@@ -61,7 +67,6 @@ export default async function HomePage() {
 
   const today = todayTashkent();
   const rel = (d: string) => (d === today ? "bugun" : d === dateTashkent(-1) ? "kecha" : formatDate(d));
-  const logos = await getLeagueLogos().catch(() => ({} as Record<string, string>));
   const POPULAR = ["champions-league", "europa-league", "premier-league", "serie-a", "la-liga", "bundesliga", "ligue-1", "uzbekistan"];
   const popular = POPULAR.map((k) => FOOTBALL_LEAGUES.find((l) => l.key === k)).filter((l): l is (typeof FOOTBALL_LEAGUES)[number] => !!l).slice(0, 8);
 

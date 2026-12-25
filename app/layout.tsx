@@ -10,17 +10,19 @@ import { siteConfig } from "@/lib/config";
 
 // Sarlavhalar uchun kuchli sport shrifti (kirill ham bor), matn uchun o'qishga qulay shrift.
 const display = Oswald({
-  subsets: ["latin", "latin-ext", "cyrillic", "cyrillic-ext"],
+  // faqat lotin oldindan yuklanadi; kirill harflari kerak bo'lgandagina o'zi yuklanadi
+  subsets: ["latin"],
   variable: "--font-display",
   display: "swap",
 });
 const body = Inter({
-  subsets: ["latin", "latin-ext", "cyrillic", "cyrillic-ext"],
+  // faqat lotin oldindan yuklanadi; kirill harflari kerak bo'lgandagina o'zi yuklanadi
+  subsets: ["latin"],
   variable: "--font-body",
   display: "swap",
 });
 
-export const maxDuration = 30; // o'yinlarni avtomatik yangilash javobdan keyin ishlaydi
+export const maxDuration = 60; // o'yinlarni avtomatik yangilash javobdan keyin ishlaydi
 
 export const metadata: Metadata = {
   metadataBase: new URL(siteConfig.url),
