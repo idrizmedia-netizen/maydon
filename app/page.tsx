@@ -6,7 +6,7 @@ import { getAllArticles, getArticlesByMedia, getMostViewed } from "@/lib/article
 import { getGamesForView } from "@/lib/games";
 import Image from "next/image";
 import LeagueBadge from "@/components/LeagueBadge";
-import { dateTashkent, formatDate, formatViews, todayTashkent } from "@/lib/format";
+import { dateTashkent, formatDate, formatViews, matchDayToday, todayTashkent } from "@/lib/format";
 import { getLeagueLogos } from "@/lib/league-store";
 import { FOOTBALL_LEAGUES } from "@/lib/sports-api";
 import { getCategory, siteConfig, visibleCategories } from "@/lib/config";
@@ -30,7 +30,7 @@ export default async function HomePage() {
   })();
   const [all, games, logos, { favs, favBriefs }] = await Promise.all([
     getAllArticles(),
-    getGamesForView(todayTashkent()).catch(() => []),
+    getGamesForView(matchDayToday()).catch(() => []),
     getLeagueLogos().catch(() => ({} as Record<string, string>)),
     favsPromise,
   ]);
