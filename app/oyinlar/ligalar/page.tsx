@@ -2,9 +2,9 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import LeagueBadge from "@/components/LeagueBadge";
 import MatchRow from "@/components/MatchRow";
-import { getGames } from "@/lib/games";
+import { getMatchDayGames } from "@/lib/games";
 import { getLeagueLogos } from "@/lib/league-store";
-import { todayTashkent } from "@/lib/format";
+import { matchDayToday } from "@/lib/format";
 import { FOOTBALL_LEAGUES, GAME_CENTER_ITEMS } from "@/lib/sports-api";
 import { scheduleAutoSync } from "@/lib/auto-sync";
 
@@ -18,7 +18,7 @@ export const maxDuration = 60; // avtomatik yangilash javobdan keyin ishlaydi
 
 export default async function LeaguesPage() {
   scheduleAutoSync();
-  const todayGames = await getGames(todayTashkent()).catch(() => []);
+  const todayGames = await getMatchDayGames(matchDayToday()).catch(() => []);
   const logos = await getLeagueLogos().catch(() => ({} as Record<string, string>));
 
   const rows = GAME_CENTER_ITEMS.map((item) => {
