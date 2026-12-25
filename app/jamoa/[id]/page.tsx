@@ -21,7 +21,7 @@ import { USER_SESSION_COOKIE, verifyUserSession } from "@/lib/user-auth";
 import { getUserById, MAX_FAV_TEAMS } from "@/lib/users";
 
 export const dynamic = "force-dynamic";
-export const maxDuration = 30; // avtomatik yangilash javobdan keyin ishlaydi
+export const maxDuration = 60; // avtomatik yangilash javobdan keyin ishlaydi
 
 type Props = { params: Promise<{ id: string }> };
 
