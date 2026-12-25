@@ -53,13 +53,16 @@ const numbers = (s: string): string[] => s.match(/\d+/g) ?? [];
 async function askGemini(prompt: string): Promise<{ title: string; excerpt: string; content: string }> {
   const key = process.env.GEMINI_API_KEY?.trim();
   if (!key) throw new Error("GEMINI_API_KEY sozlanmagan.");
-  const model = process.env.GEMINI_MODEL?.trim() || "gemini-3.8-flash";
+  const model = process.env.GEMINI_MODEL?.trim() || "gemini-3.5-flash-lite";
   const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
     method: "POST",
     headers: { "Content-Type": "application/json", "x-goog-api-key": key },
     body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }], generationConfig: { responseMimeType: "application/json" } }),
     signal: AbortSignal.timeout(45_000),
     cache: "no-store",
+  }).catch((e) => {
+    if (e?.name === "TimeoutError") throw new Error(`Gemini (${model}) 45 soniyada javob bermadi. Birozdan keyin qayta urinib ko'ring.`);
+    throw e;
   });
   if (!res.ok) throw new Error(`Gemini xatosi: ${res.status} ${(await res.text()).slice(0, 150)}`);
   const data = await res.json();
