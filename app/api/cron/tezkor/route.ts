@@ -7,6 +7,7 @@
 //   yoki:      ...?key=<CRON_SECRET>                    (sarlavha qo'ya olmaydigan xizmatlar, masalan UptimeRobot)
 // Har bir manba o'z chastotasida yangilanadi (lib/auto-sync.ts); ko'p chaqirsangiz ham ortiqcha so'rov ketmaydi.
 
+import { after } from "next/server";
 import { runAutoSync } from "@/lib/auto-sync";
 
 export const dynamic = "force-dynamic";
@@ -27,7 +28,13 @@ export async function GET(req: Request) {
   const ok = same(header, `Bearer ${secret}`) || same(url.searchParams.get("key") ?? "", secret);
   if (!ok) return Response.json({ error: "Ruxsat yo'q" }, { status: 401 });
 
-  const started = Date.now();
-  await runAutoSync();
-  return Response.json({ ok: true, ms: Date.now() - started, at: new Date().toISOString() });
+  // Pinger xizmatlari (cron-job.org) 30 soniyadan uzoq javobni xato deb hisoblaydi va vazifani o'chirib qo'yishi mumkin.
+  // Shuning uchun darrov javob beramiz, ish javobdan keyin davom etadi. Tekshirish uchun: ?wait=1
+  if (url.searchParams.get("wait") === "1") {
+    const started = Date.now();
+    await runAutoSync();
+    return Response.json({ ok: true, ms: Date.now() - started, at: new Date().toISOString() });
+  }
+  after(() => runAutoSync().catch((e) => console.error("tezkor:", e)));
+  return Response.json({ ok: true, started: true, at: new Date().toISOString() });
 }
