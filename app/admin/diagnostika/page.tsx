@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { dateTashkent, formatDate } from "@/lib/format";
 import { runDiagnostics } from "@/lib/diagnostics";
+import { telegramHealth } from "@/lib/telegram-health";
 
 export const metadata: Metadata = { title: "Diagnostika" };
 export const dynamic = "force-dynamic";
@@ -10,10 +11,22 @@ export const maxDuration = 30;
 export default async function DiagnosticsPage({ searchParams }: { searchParams: Promise<{ sana?: string }> }) {
   const sp = await searchParams;
   const date = /^\d{4}-\d{2}-\d{2}$/.test(sp.sana ?? "") ? sp.sana! : dateTashkent(0);
-  const probes = await runDiagnostics(date);
+  const [probes, checks] = await Promise.all([runDiagnostics(date), telegramHealth()]);
 
   return (
     <div>
+      <section className="mb-8">
+        <h2 className="mb-3 text-2xl font-extrabold tracking-tight">Telegram holati</h2>
+        <ul className="divide-y divide-line overflow-hidden rounded-xl border border-line bg-surface text-sm">
+          {checks.map((c) => (
+            <li key={c.name} className="flex flex-wrap items-baseline gap-x-3 px-3 py-2">
+              <span aria-label={c.ok ? "yaxshi" : "muammo"}>{c.ok ? "✅" : "❌"}</span>
+              <b>{c.name}</b>
+              <span className="text-muted">{c.note}</span>
+            </li>
+          ))}
+        </ul>
+      </section>
       <h1 className="mb-2 text-2xl font-extrabold tracking-tight">Manbalar diagnostikasi</h1>
       <p className="mb-5 max-w-3xl text-sm text-muted">
         Har bir tashqi manbaga haqiqiy so'rov yuborilib, natijasi ko'rsatiladi: <b>HTTP holati</b> (200 - yaxshi, 403 - ruxsat
