@@ -29,8 +29,8 @@ export async function rssItems(): Promise<SourceItem[]> {
 }
 
 export async function wikiClub(team: string): Promise<SourceItem | null> {
-  const q = new URLSearchParams({ action: "query", format: "json", prop: "extracts|info", inprop: "url", exintro: "1", explaintext: "1", generator: "search", gsrlimit: "1", gsrsearch: `${team} football club` });
+  const q = new URLSearchParams({ action: "query", format: "json", prop: "extracts|info", inprop: "url", explaintext: "1", generator: "search", gsrlimit: "1", gsrsearch: `${team} football club` });
   const data = await (await get(`https://en.wikipedia.org/w/api.php?${q}`)).json();
   const page = Object.values(data.query?.pages ?? {})[0] as { title: string; extract?: string; fullurl: string } | undefined;
-  return page?.extract ? { title: page.title, text: page.extract.slice(0, 2500), link: page.fullurl } : null;
+  return page?.extract ? { title: page.title, text: page.extract.slice(0, 7000), link: page.fullurl } : null;
 }
