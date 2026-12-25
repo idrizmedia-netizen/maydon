@@ -2,6 +2,7 @@
 // Saqlash: kun uchun hash (`games:h:<sana>`: o'yin id -> JSON). Eski format (`games:<sana>`,
 // butun ro'yxat bitta JSON) birinchi o'qishda avtomatik ko'chiriladi.
 
+import { unstable_cache } from "next/cache";
 import { kvDel, kvGet, kvHdel, kvHget, kvHgetall, kvHset, kvHsetMany } from "./kv";
 import { dateTashkent, todayTashkent } from "./format";
 
@@ -77,6 +78,10 @@ export async function getGames(date: string = todayTashkent()): Promise<Game[]> 
   // Sayt faqat futbolga ixtisoslashgan: bazada qolib ketgan eski tennis/MMA/boks o'yinlari hech qayerda ko'rsatilmaydi.
   return parseAll(h).filter((g) => g.category === "futbol").sort(sortGames);
 }
+
+// Faqat sahifada KO'RSATISH uchun (30 soniya kesh). Yozish/yangilash kodi getGames'ni ishlatadi.
+const cachedGames = unstable_cache(async (date: string) => getGames(date), ["games-view"], { tags: ["kv"], revalidate: 30 });
+export const getGamesForView = (date: string = todayTashkent()) => cachedGames(date);
 
 // Bazada qolgan eski (futbol bo'lmagan) o'yinlarni o'chiradi: -14 dan +14 kungacha. Avto-yangilash kuniga bir marta chaqiradi.
 export async function purgeNonFootballGames(): Promise<number> {

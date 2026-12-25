@@ -269,6 +269,11 @@ export async function syncPurgeOldSports(): Promise<boolean> {
 
 let lastRun = 0;
 
+// Xatolar Vercel -> Logs'da ko'rinsin (avval jim yutilar edi).
+async function logFailures(tasks: Promise<unknown>[]): Promise<void> {
+  for (const r of await Promise.allSettled(tasks)) if (r.status === "rejected") console.error("[auto-sync]", r.reason);
+}
+
 // Logotipi yo'q ligalar (Superliga, Yevropa Ligasi) uchun logotipni topib saqlaydi. Hammasi topilgan bo'lsa, hech narsa qilmaydi.
 export async function syncLogos(): Promise<boolean> {
   if (skippedLocally("logos")) return false;
@@ -284,11 +289,13 @@ export async function runAutoSync(): Promise<void> {
   // Bir serverda 30 soniyadan tez-tez bazani tekshirmaymiz.
   if (Date.now() - lastRun < 30_000) return;
   lastRun = Date.now();
+  // Vaqtga bog'liq Telegram xabarlari birinchi: funksiya vaqti tugasa ham ular ulgurishi kerak.
+  await logFailures([syncLineups(), syncDailyDigest()]);
   // Avval o'yinlar (liga raqami shu yerda eslab qolinadi), keyin jadval/bombardirlar.
   await Promise.allSettled([syncFootballData(), syncOpenSports()]);
   await Promise.allSettled([syncStandings(), syncScorers(), syncTsdbTables(), syncLogos()]);
   // O'yinlar yangilangandan keyin: tugaganlar uchun maqola
-  await Promise.allSettled([syncLineups(), syncMatchArticles(), syncDailyDigest(), syncRoundReports(), syncMatchPreviews(), syncBackfill(), syncPurgeOldSports()]);
+  await logFailures([syncMatchArticles(), syncRoundReports(), syncMatchPreviews(), syncBackfill(), syncPurgeOldSports()]);
 }
 
 // Sahifa ichidan chaqiriladi: javob yuborilgandan keyin yangilashni ishga tushiradi.

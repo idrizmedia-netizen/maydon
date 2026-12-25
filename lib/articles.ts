@@ -1,4 +1,5 @@
 import { cache } from "react";
+import { unstable_cache } from "next/cache";
 import { remark } from "remark";
 import remarkHtml from "remark-html";
 import { getCategory } from "./config";
@@ -179,13 +180,15 @@ const readPublic = cache(() => readAllMeta(false));
 
 /* ---------- Saytning ochiq qismi uchun ---------- */
 
-export const getAllArticles = cache(async (): Promise<ArticleMeta[]> => {
+const loadAllArticles = unstable_cache(async (): Promise<ArticleMeta[]> => {
   const all = await readPublic();
   const published = all.filter((a) => !a.draft);
   const slugs = published.map((a) => a.slug);
   const [views, comments] = await Promise.all([readViews(slugs), getCommentCounts(slugs)]);
   return published.map((a) => toMeta(a, views[a.slug], comments[a.slug])).sort(bySort);
-});
+}, ["all-articles"], { tags: ["kv"], revalidate: 60 });
+
+export const getAllArticles = cache(() => loadAllArticles());
 
 export async function getArticle(slug: string): Promise<Article | null> {
   const seeded = await kvGet(SEEDED_KEY, { fresh: false });

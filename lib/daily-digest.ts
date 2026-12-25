@@ -96,6 +96,7 @@ export async function runDailyDigest(): Promise<DigestResult> {
       out.posted++;
       out.dates.push(date);
     } catch (e) {
+      console.error("[digest]", date, e);
       out.errors.push(`${date}: ${e instanceof Error ? e.message : "xato"}`.slice(0, 160));
       const tries = await kvIncrEx(`auto:digest:try:${date}`, 6 * 3600).catch(() => 9);
       if (tries < 3) await kvDel(claimKey(date)).catch(() => {});

@@ -137,6 +137,7 @@ export async function runLineups(opts: { maxNew?: number } = {}): Promise<Lineup
       out.posted++;
       await kvIncrEx(dayKey(today), 36 * 3600).catch(() => 0);
     } catch (e) {
+      console.error("[lineups]", c.ev.id, e);
       out.errors.push(`${c.ev.name ?? c.ev.id}: ${e instanceof Error ? e.message : "xato"}`.slice(0, 160));
       const tries = await kvIncrEx(`auto:lu:try:${c.ev.id}`, 3 * 3600).catch(() => 9);
       if (tries < 3) await kvDel(claim).catch(() => {});

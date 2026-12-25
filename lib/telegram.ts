@@ -96,7 +96,10 @@ export async function postArticleToTelegram(a: TelegramArticle, force = false): 
     if (!res || !res.ok) {
       res = await call("sendMessage", { chat_id, text: buildCaption(a, 4000), parse_mode: "HTML", reply_markup });
     }
-    if (!res.ok) return { ok: false, reason: "telegram_error", detail: res.description };
+    if (!res.ok) {
+      console.error("[telegram]", a.slug, res.description);
+      return { ok: false, reason: "telegram_error", detail: res.description };
+    }
     const messageId = res.result?.message_id ?? 0;
     await kvSet(postedKey(a.slug), String(messageId)).catch(() => {});
     return { ok: true, messageId };
