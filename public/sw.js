@@ -1,6 +1,6 @@
 // Maydon service worker: ilovani o'rnatish va internet uzilganda oflayn sahifani ko'rsatish uchun.
 // Kodni o'zgartirsangiz, VERSION'ni ham o'zgartiring (eski kesh tozalanadi).
-const VERSION = "v2";
+const VERSION = "v3";
 const STATIC_CACHE = "maydon-static-" + VERSION;
 const PAGES_CACHE = "maydon-pages-" + VERSION;
 const OFFLINE_URL = "/offline.html";
@@ -35,6 +35,8 @@ self.addEventListener("fetch", (event) => {
 
   // Admin panel va API hech qachon keshlanmaydi
   if (url.pathname.startsWith("/admin") || url.pathname.startsWith("/api/")) return;
+  // Shaxsiy sahifalar ham qurilmada saqlanmaydi
+  if (url.pathname.startsWith("/profil") || url.pathname.startsWith("/kirish")) return;
 
   // Sahifalar: avval internetdan, bo'lmasa keshdan, u ham bo'lmasa oflayn sahifa
   if (req.mode === "navigate") {
