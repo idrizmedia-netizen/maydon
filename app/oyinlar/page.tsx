@@ -2,7 +2,8 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { getGames } from "@/lib/games";
 import { dateTashkent, dayDiff, formatDate, shiftDate, todayTashkent } from "@/lib/format";
-import { getTeamLogos } from "@/lib/team-logo";
+import { after } from "next/server";
+import { getCachedTeamLogos, getTeamLogos } from "@/lib/team-logo";
 import { FOOTBALL_LEAGUES, GAME_CENTER_ITEMS, LEAGUE_GROUPS } from "@/lib/sports-api";
 import GameDatePicker from "@/components/GameDatePicker";
 import LeagueBadge from "@/components/LeagueBadge";
@@ -22,7 +23,7 @@ export const metadata: Metadata = {
   },
 };
 export const dynamic = "force-dynamic";
-export const maxDuration = 30; // avtomatik yangilash javobdan keyin ishlaydi
+export const maxDuration = 60; // avtomatik yangilash javobdan keyin ishlaydi
 
 const TABS = [
   { offset: -1, label: "Kecha" },
@@ -59,7 +60,9 @@ export default async function PublicGameCenterPage({ searchParams }: Props) {
   const games = liveMode ? filtered.filter((g) => g.status === "jonli") : filtered;
   // Football-data'dan kelgan o'yinlarda aniq logotip bor; qolganlar uchun nom bo'yicha qidiramiz.
   const needLogo = games.filter((g) => !g.logo1 || !g.logo2);
-  const logos = await getTeamLogos(needLogo.flatMap((g) => [g.team1, g.team2])).catch(() => ({} as Record<string, string | null>));
+  const { logos, missing } = await getCachedTeamLogos(needLogo.flatMap((g) => [g.team1, g.team2]));
+  // Yangi jamoalar logotipi javobdan keyin qidiriladi (bir martada 10 tagacha), keyingi ochilishda ko'rinadi.
+  if (missing.length) after(() => getTeamLogos(missing.slice(0, 10)).catch(() => {}));
 
   const footballGames = games.filter((g) => g.category === "futbol");
   const groups = Array.from(new Set(footballGames.map((g) => g.league ?? "Boshqa"))).map((league) => ({
