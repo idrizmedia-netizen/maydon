@@ -10,7 +10,8 @@
 import { isOn } from "./auto-config";
 import { dateTashkent, formatDate } from "./format";
 import { gamesTitle, offsetOf, prepareImagesFor, renderGamesPng } from "./games-image";
-import { kvDel, kvGet, kvIncrEx, kvMode } from "./kv";
+import { claimSend, markSent, releaseSend } from "./claim";
+import { kvGet, kvMode } from "./kv";
 import { shortTeamName } from "./team-name";
 import { pickImportantGames, type Picked } from "./important-games";
 import { channelLink, dayUrl, sendPhotoUpload } from "./telegram-games";
@@ -64,7 +65,7 @@ export async function runDailyDigest(): Promise<DigestResult> {
       return Number.isNaN(t) || Date.now() - t < STALE_MS;
     });
     if (finished.length === 0 || waiting) continue;
-    if ((await kvIncrEx(claimKey(date), 4 * 86400).catch(() => 2)) !== 1) continue;
+    if (!(await claimSend(claimKey(date)))) continue;
 
     try {
       const shown = finished.slice(0, maxGames);
@@ -93,13 +94,12 @@ export async function runDailyDigest(): Promise<DigestResult> {
       const buttons = [{ text: "Barcha natijalar →", url }, ...(link ? [{ text: "Kanalga obuna", url: link }] : [])];
       const res = await sendPhotoUpload(cleanChannelId(process.env.TELEGRAM_CHANNEL_ID), png, caption, { inline_keyboard: [buttons] });
       if (!res.ok) throw new Error(`Telegram: ${res.description ?? "xato"}`);
+      await markSent(claimKey(date), 4 * 86400);
       out.posted++;
       out.dates.push(date);
     } catch (e) {
-      console.error("[digest]", date, e);
       out.errors.push(`${date}: ${e instanceof Error ? e.message : "xato"}`.slice(0, 160));
-      const tries = await kvIncrEx(`auto:digest:try:${date}`, 6 * 3600).catch(() => 9);
-      if (tries < 3) await kvDel(claimKey(date)).catch(() => {});
+      await releaseSend(claimKey(date), `auto:digest:try:${date}`, 6 * 3600, 4 * 86400);
     }
   }
   return out;

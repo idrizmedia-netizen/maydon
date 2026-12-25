@@ -83,6 +83,13 @@ export async function tSet(key: string, value: string) {
   );
 }
 
+export async function tSetEx(key: string, value: string, ttlSec: number) {
+  await run(
+    "INSERT INTO kv (k, v, exp) VALUES (?1, ?2, ?3) ON CONFLICT(k) DO UPDATE SET v = excluded.v, exp = excluded.exp",
+    [key, value, now() + ttlSec * 1000]
+  );
+}
+
 // Kalit yo'q (yoki muddati o'tgan) bo'lsagina yozadi.
 async function insertIfAbsent(key: string, value: string, exp: number | null): Promise<boolean> {
   const r = await run(

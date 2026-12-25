@@ -1,5 +1,4 @@
 import { cache } from "react";
-import { unstable_cache } from "next/cache";
 import { remark } from "remark";
 import remarkHtml from "remark-html";
 import { getCategory } from "./config";
@@ -180,17 +179,16 @@ const readPublic = cache(() => readAllMeta(false));
 
 /* ---------- Saytning ochiq qismi uchun ---------- */
 
-const loadAllArticles = unstable_cache(async (): Promise<ArticleMeta[]> => {
+export const getAllArticles = cache(async (): Promise<ArticleMeta[]> => {
   const all = await readPublic();
   const published = all.filter((a) => !a.draft);
   const slugs = published.map((a) => a.slug);
   const [views, comments] = await Promise.all([readViews(slugs), getCommentCounts(slugs)]);
   return published.map((a) => toMeta(a, views[a.slug], comments[a.slug])).sort(bySort);
-}, ["all-articles"], { tags: ["kv"], revalidate: 60 });
+});
 
-export const getAllArticles = cache(() => loadAllArticles());
-
-export async function getArticle(slug: string): Promise<Article | null> {
+// cache(): sarlavha (metadata) va sahifa bitta maqolani ikki marta o'qimasin.
+export const getArticle = cache(async (slug: string): Promise<Article | null> => {
   const seeded = await kvGet(SEEDED_KEY, { fresh: false });
   const found = seeded
     ? await readFullOne(slug, false)
@@ -199,7 +197,7 @@ export async function getArticle(slug: string): Promise<Article | null> {
   const html = String(await remark().use(remarkHtml).process(found.content));
   const [views, comments] = await Promise.all([readViews([slug]), getCommentCounts([slug])]);
   return { ...toMeta(metaOf(found), views[slug], comments[slug]), html };
-}
+});
 
 // Eng ko'p o'qilgan maqolalar - "Qaynoq yangiliklar" bloki uchun.
 export async function getMostViewed(limit = 8, excludeSlug?: string): Promise<ArticleMeta[]> {

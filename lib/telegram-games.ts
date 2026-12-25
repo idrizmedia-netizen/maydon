@@ -18,6 +18,7 @@ import { upsertMatches, type LeagueMatch } from "./league-store";
 import { FOOTBALL_LEAGUES, type FetchedGame, type LeagueKey } from "./sports-api";
 import { prepareLeagueImage, renderTablePng } from "./standings-image";
 import { cleanChannelId, cleanToken, telegramConfigured } from "./telegram";
+import { tgRequest, type TgResponse } from "./telegram-api";
 
 export const TG_DAY_OFFSETS = [0, 1, 2, 3] as const;
 
@@ -82,8 +83,6 @@ export async function syncGamesForDates(dates: string[]): Promise<void> {
 
 const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 
-type TgResponse = { ok: boolean; description?: string };
-
 export async function sendPhotoUpload(
   chat_id: string,
   png: ArrayBuffer,
@@ -96,12 +95,7 @@ export async function sendPhotoUpload(
   fd.append("caption", caption);
   fd.append("parse_mode", "HTML");
   fd.append("reply_markup", JSON.stringify(reply_markup));
-  const res = await fetch(`https://api.telegram.org/bot${cleanToken(process.env.TELEGRAM_BOT_TOKEN)}/sendPhoto`, {
-    method: "POST",
-    body: fd,
-    cache: "no-store",
-  });
-  return (await res.json().catch(() => ({ ok: false, description: `HTTP ${res.status}` }))) as TgResponse;
+  return tgRequest("sendPhoto", fd);
 }
 
 export type TgDayResult = { date: string; title: string; games: number; photos: number };

@@ -5,6 +5,7 @@
 
 import { kvGet, kvMget, kvSet } from "./kv";
 import { getCategory, siteConfig } from "./config";
+import { tgRequest, type TgResponse } from "./telegram-api";
 
 // Qiymatlarni tozalaymiz: bo'sh joy, qo'shtirnoq, "https://t.me/nom" yoki "nom" ko'rinishidagi kanal nomi.
 export function cleanToken(v: string | undefined): string {
@@ -58,16 +59,6 @@ export function buildCaption(a: TelegramArticle, max: number): string {
   return body + tail;
 }
 
-async function call(method: string, payload: Record<string, unknown>): Promise<{ ok: boolean; result?: { message_id?: number }; description?: string }> {
-  const res = await fetch(`https://api.telegram.org/bot${cleanToken(process.env.TELEGRAM_BOT_TOKEN)}/${method}`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(payload),
-    cache: "no-store",
-  });
-  return (await res.json().catch(() => ({ ok: false, description: `HTTP ${res.status}` }))) as { ok: boolean; result?: { message_id?: number }; description?: string };
-}
-
 // `force` - allaqachon yuborilgan maqolani qayta yuborish.
 export async function postArticleToTelegram(a: TelegramArticle, force = false): Promise<TelegramResult> {
   if (!telegramConfigured()) return { ok: false, reason: "not_configured" };
@@ -86,20 +77,17 @@ export async function postArticleToTelegram(a: TelegramArticle, force = false): 
   const reply_markup = { inline_keyboard: [[{ text: "To'liq o'qish →", url }]] };
 
   try {
-    let res: Awaited<ReturnType<typeof call>> | null = null;
+    let res: TgResponse | null = null;
     // Rasm bo'lsa va sayt manzili ommaviy (https) bo'lsa - rasm bilan; Telegram rasmni o'zi yuklab oladi.
     const imageUrl = a.image ? (a.image.startsWith("/") ? `${siteConfig.url}${a.image}` : a.image) : "";
     if (imageUrl.startsWith("https://")) {
-      res = await call("sendPhoto", { chat_id, photo: imageUrl, caption: buildCaption(a, 1024), parse_mode: "HTML", reply_markup });
+      res = await tgRequest("sendPhoto", { chat_id, photo: imageUrl, caption: buildCaption(a, 1024), parse_mode: "HTML", reply_markup });
     }
     // Rasm yo'q yoki Telegram uni olmadi: matn sifatida (havola oldindan ko'rinishi o'zi chiqadi)
     if (!res || !res.ok) {
-      res = await call("sendMessage", { chat_id, text: buildCaption(a, 4000), parse_mode: "HTML", reply_markup });
+      res = await tgRequest("sendMessage", { chat_id, text: buildCaption(a, 4000), parse_mode: "HTML", reply_markup });
     }
-    if (!res.ok) {
-      console.error("[telegram]", a.slug, res.description);
-      return { ok: false, reason: "telegram_error", detail: res.description };
-    }
+    if (!res.ok) return { ok: false, reason: "telegram_error", detail: res.description };
     const messageId = res.result?.message_id ?? 0;
     await kvSet(postedKey(a.slug), String(messageId)).catch(() => {});
     return { ok: true, messageId };

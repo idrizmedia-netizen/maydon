@@ -179,6 +179,18 @@ export async function kvSet(key: string, value: string): Promise<void> {
   throw new Error(NOT_CONFIGURED);
 }
 
+// Qiymatni muddat bilan yozadi (mavjud bo'lsa ustidan yozadi).
+export async function kvSetEx(key: string, value: string, ttlSec: number): Promise<void> {
+  const mode = backend();
+  if (mode === "turso") return T.tSetEx(key, value, ttlSec);
+  if (mode === "redis") {
+    await redisExec(["SET", key, value, "EX", ttlSec]);
+    return;
+  }
+  if (mode === "file") return fileTx((data) => void (data[key] = JSON.stringify({ n: 1, exp: Date.now() + ttlSec * 1000 })));
+  throw new Error(NOT_CONFIGURED);
+}
+
 // Faqat kalit hali yo'q bo'lsa yozadi. Yozilgan bo'lsa true, band bo'lsa false.
 export async function kvSetNx(key: string, value: string): Promise<boolean> {
   const mode = backend();

@@ -23,6 +23,7 @@ import { dateTashkent, todayTashkent } from "./format";
 import { getGames } from "./games";
 import { kvDel, kvGet, kvIncrEx, kvMode, kvSet } from "./kv";
 import { getLeagueLogos } from "./league-store";
+import { claimSend, markSent, releaseSend } from "./claim";
 import { sendPhotoUpload, channelLink } from "./telegram-games";
 import { prepareMatchImage, renderMatchPng } from "./match-image";
 import { buildMatchArticle, reportsFromEvents, resultCaption, type MatchReport } from "./match-report";
@@ -191,15 +192,15 @@ export async function runMatchArticles(opts: { maxNew?: number; force?: boolean 
         }
       }
 
-      if (wantResult && (await kvIncrEx(`auto:res:done:${r.key}`, 30 * 86400).catch(() => 2)) === 1) {
+      if (wantResult && (await claimSend(`auto:res:done:${r.key}`))) {
         try {
           const url = articleSlug ? `${siteConfig.url}/yangilik/${articleSlug}` : `${siteConfig.url}/oyinlar/ligalar/${r.def.key}`;
           await postResult(r, png, url);
+          await markSent(`auto:res:done:${r.key}`, 30 * 86400);
           result.posted++;
           await kvIncrEx(resDayKey(today), 36 * 3600).catch(() => 0);
         } catch (e) {
-          const tries = await kvIncrEx(`auto:res:try:${r.key}`, 12 * 3600).catch(() => 9);
-          if (tries < 3) await kvDel(`auto:res:done:${r.key}`).catch(() => {});
+          await releaseSend(`auto:res:done:${r.key}`, `auto:res:try:${r.key}`, 12 * 3600, 30 * 86400);
           throw e;
         }
       }

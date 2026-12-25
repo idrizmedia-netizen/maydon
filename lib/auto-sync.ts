@@ -32,6 +32,8 @@ import { runDailyDigest } from "./daily-digest";
 import { runMatchPreviews } from "./match-preview";
 import { runRoundReports } from "./round-report";
 import { ensureLeagueLogos } from "./league-logos";
+import { sendMorningPost } from "./morning-post";
+import { telegramConfigured } from "./telegram";
 import { FOOTBALL_LEAGUES, type FetchedGame } from "./sports-api";
 
 const LAST_KEY = "auto:last";
@@ -181,6 +183,7 @@ export async function syncScorers(): Promise<boolean> {
 export async function syncTsdbTables(): Promise<boolean> {
   let done = 0;
   for (const def of FOOTBALL_LEAGUES.filter((l) => l.source !== "football-data")) {
+    if (done >= 4) break; // qolganlari keyingi ishga tushishlarda
     if (!(await lock(`tt:${def.key}`, 6 * 3600))) continue;
     let saved = false;
     if (def.espnSlug) {
@@ -211,7 +214,7 @@ export async function syncTsdbTables(): Promise<boolean> {
 // football-data bermaydigan musobaqalar o'yinlari (ESPN, zaxirada TheSportsDB): kecha va bugun.
 export async function syncOpenSports(): Promise<boolean> {
   if (!(await lock("tsdb", 1800))) return false;
-  for (const date of [dateTashkent(-1), dateTashkent(0), dateTashkent(1)]) {
+  for (const date of [dateTashkent(0), dateTashkent(-1), dateTashkent(1)]) {
     const { rateLimited } = await syncOpenLeaguesForDate(date);
     if (rateLimited) return false;
   }
@@ -267,12 +270,15 @@ export async function syncPurgeOldSports(): Promise<boolean> {
   return (await purgeNonFootballGames()) > 0;
 }
 
-let lastRun = 0;
-
-// Xatolar Vercel -> Logs'da ko'rinsin (avval jim yutilar edi).
-async function logFailures(tasks: Promise<unknown>[]): Promise<void> {
-  for (const r of await Promise.allSettled(tasks)) if (r.status === "rejected") console.error("[auto-sync]", r.reason);
+// Cron ishlamay qolsa ham ertalabki xabar ketishi uchun zaxira: Toshkent 08:00-13:00.
+export async function syncMorningPost(): Promise<boolean> {
+  const hour = Number(new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Tashkent", hour: "2-digit", hourCycle: "h23" }).format(new Date()));
+  if (hour < 8 || hour >= 13 || !telegramConfigured()) return false;
+  if (!(await lock("morning", 10 * 60))) return false;
+  return (await sendMorningPost()).sent > 0;
 }
+
+let lastRun = 0;
 
 // Logotipi yo'q ligalar (Superliga, Yevropa Ligasi) uchun logotipni topib saqlaydi. Hammasi topilgan bo'lsa, hech narsa qilmaydi.
 export async function syncLogos(): Promise<boolean> {
@@ -289,13 +295,14 @@ export async function runAutoSync(): Promise<void> {
   // Bir serverda 30 soniyadan tez-tez bazani tekshirmaymiz.
   if (Date.now() - lastRun < 30_000) return;
   lastRun = Date.now();
-  // Vaqtga bog'liq Telegram xabarlari birinchi: funksiya vaqti tugasa ham ular ulgurishi kerak.
-  await logFailures([syncLineups(), syncDailyDigest()]);
-  // Avval o'yinlar (liga raqami shu yerda eslab qolinadi), keyin jadval/bombardirlar.
+  // AVVAL Telegram (bazadagi tayyor ma'lumot bilan): ma'lumot yangilash uzoq davom etib, funksiya to'xtatilsa ham xabar ketadi.
+  await Promise.allSettled([syncMorningPost()]);
+  await Promise.allSettled([syncLineups(), syncDailyDigest()]);
+  // Keyin o'yinlar (liga raqami shu yerda eslab qolinadi), keyin jadval/bombardirlar.
   await Promise.allSettled([syncFootballData(), syncOpenSports()]);
   await Promise.allSettled([syncStandings(), syncScorers(), syncTsdbTables(), syncLogos()]);
   // O'yinlar yangilangandan keyin: tugaganlar uchun maqola
-  await logFailures([syncMatchArticles(), syncRoundReports(), syncMatchPreviews(), syncBackfill(), syncPurgeOldSports()]);
+  await Promise.allSettled([syncMatchArticles(), syncRoundReports(), syncMatchPreviews(), syncBackfill(), syncPurgeOldSports()]);
 }
 
 // Sahifa ichidan chaqiriladi: javob yuborilgandan keyin yangilashni ishga tushiradi.

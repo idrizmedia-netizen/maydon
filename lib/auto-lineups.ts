@@ -13,7 +13,8 @@ import { siteConfig } from "./config";
 import { fetchEspnEvents, fetchEspnLineupsPartial, type EspnEvent } from "./espn";
 import { dateTashkent } from "./format";
 import { getGames } from "./games";
-import { kvDel, kvGet, kvIncrEx, kvMode } from "./kv";
+import { claimSend, markSent, releaseSend } from "./claim";
+import { kvGet, kvIncrEx, kvMode } from "./kv";
 import { getLeagueLogos } from "./league-store";
 import { prepareLineupImage, renderLineupPng } from "./lineup-image";
 import { lineupCaption, surname } from "./match-report";
@@ -109,7 +110,7 @@ export async function runLineups(opts: { maxNew?: number } = {}): Promise<Lineup
       mode = "single";
     }
     if (mode === "single" && !(focus === "home" ? lu.home : lu.away)) continue; // kerakli jamoa tarkibi hali yo'q
-    if ((await kvIncrEx(claim, 5 * 86400).catch(() => 2)) !== 1) continue;
+    if (!(await claimSend(claim))) continue;
 
     try {
       const kickoff = tashkentTime(new Date(c.kickoffMs).toISOString());
@@ -134,13 +135,12 @@ export async function runLineups(opts: { maxNew?: number } = {}): Promise<Lineup
       const buttons = [{ text: "Batafsil →", url }, ...(link ? [{ text: "Kanalga obuna", url: link }] : [])];
       const res = await sendPhotoUpload(cleanChannelId(process.env.TELEGRAM_CHANNEL_ID), png, caption, { inline_keyboard: [buttons] });
       if (!res.ok) throw new Error(`Telegram: ${res.description ?? "xato"}`);
+      await markSent(claim, 5 * 86400);
       out.posted++;
       await kvIncrEx(dayKey(today), 36 * 3600).catch(() => 0);
     } catch (e) {
-      console.error("[lineups]", c.ev.id, e);
       out.errors.push(`${c.ev.name ?? c.ev.id}: ${e instanceof Error ? e.message : "xato"}`.slice(0, 160));
-      const tries = await kvIncrEx(`auto:lu:try:${c.ev.id}`, 3 * 3600).catch(() => 9);
-      if (tries < 3) await kvDel(claim).catch(() => {});
+      await releaseSend(claim, `auto:lu:try:${c.ev.id}`, 3 * 3600, 5 * 86400);
     }
   }
   return out;
