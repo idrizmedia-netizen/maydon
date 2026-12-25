@@ -6,7 +6,7 @@
 
 import { cookies } from "next/headers";
 import { SESSION_COOKIE, verifySession } from "@/lib/auth";
-import { dateTashkent } from "@/lib/format";
+import { matchDay } from "@/lib/format";
 import { gamesTitle, prepareGamesImages, renderGamesPng } from "@/lib/games-image";
 import { channelLink } from "@/lib/telegram-games";
 import { FOOTBALL_LEAGUES } from "@/lib/sports-api";
@@ -34,7 +34,7 @@ export async function GET(req: Request) {
   const kind = tur === "natijalar" ? "natijalar" : "oyinlar";
   const kun = Number(sp.get("kun") ?? "0");
   const offset = (kind === "natijalar" ? [-1, 0] : [0, 1, 2, 3]).includes(kun) ? kun : 0;
-  const date = dateTashkent(offset);
+  const date = matchDay(offset);
   const sport = sp.get("sport") ?? "all"; // futbol | tennis | mma | boks | all
 
   const { parts, images } = await prepareGamesImages(date, kind, sport);
