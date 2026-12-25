@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { getGames } from "@/lib/games";
-import { dateTashkent, dayDiff, formatDate, shiftDate, todayTashkent } from "@/lib/format";
+import { getMatchDayGames } from "@/lib/games";
+import { dayDiff, formatDate, matchDay, matchDayToday, shiftDate } from "@/lib/format";
 import { after } from "next/server";
 import { getCachedTeamLogos, getTeamLogos } from "@/lib/team-logo";
 import { FOOTBALL_LEAGUES, GAME_CENTER_ITEMS, LEAGUE_GROUPS } from "@/lib/sports-api";
@@ -35,7 +35,7 @@ const TABS = [
 function resolveDate(kun: string | undefined): string {
   if (kun && /^\d{4}-\d{2}-\d{2}$/.test(kun)) return kun;
   const offset = TABS.some((t) => String(t.offset) === kun) ? Number(kun) : 0;
-  return dateTashkent(offset);
+  return matchDay(offset);
 }
 
 const noYear = (d: string) => formatDate(d).replace(/\s+\d{4}$/, "");
@@ -47,15 +47,15 @@ export default async function PublicGameCenterPage({ searchParams }: Props) {
   scheduleAutoSync();
   const leagueLogos = await getLeagueLogos().catch(() => ({} as Record<string, string>));
   const liveMode = sp.kun === "jonli";
-  const date = liveMode ? todayTashkent() : resolveDate(sp.kun);
-  const today = todayTashkent();
+  const date = liveMode ? matchDayToday() : resolveDate(sp.kun);
+  const today = matchDayToday();
   const activeOffset = dayDiff(today, date);
   const plusTwo = shiftDate(today, 2);
   const isCustomDate = !liveMode && !TABS.some((t) => t.offset === activeOffset) && date !== plusTwo;
   const prevDate = shiftDate(date, -1);
   const nextDate = shiftDate(date, 1);
 
-  const allGames = await getGames(date);
+  const allGames = await getMatchDayGames(date);
   const filtered = sp.liga ? allGames.filter((g) => g.league === sp.liga || g.category === sp.liga) : allGames;
   const games = liveMode ? filtered.filter((g) => g.status === "jonli") : filtered;
   // Football-data'dan kelgan o'yinlarda aniq logotip bor; qolganlar uchun nom bo'yicha qidiramiz.
@@ -105,7 +105,7 @@ export default async function PublicGameCenterPage({ searchParams }: Props) {
 
         {/* Sana sarlavhasi */}
         <section className="flex items-center justify-between rounded-2xl border border-line bg-surface px-4 py-3 shadow-card sm:px-5">
-          <h2 className="text-lg font-extrabold sm:text-xl">{liveMode ? "Hozir davom etayotgan o'yinlar" : `O'yinlar ${noYear(date)}`}</h2>
+          <h2 className="text-lg font-extrabold sm:text-xl">{liveMode ? "Hozir davom etayotgan o'yinlar" : `O'yinlar ${noYear(date)}`}{!liveMode && <span className="block text-xs font-semibold text-muted">08:00 dan ertasi 08:00 gacha</span>}</h2>
           {!liveMode && (
             <div className="flex items-center gap-2">
               <Link href={`/oyinlar?kun=${prevDate}`} aria-label="Oldingi kun" className="flex h-9 w-9 items-center justify-center rounded-full border border-line bg-bg text-lg font-bold hover:bg-line">
