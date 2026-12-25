@@ -14,7 +14,8 @@ import { todayTashkent } from "@/lib/format";
 export async function savePredictionAction(matchId: string, formData: FormData) {
   const userId = await verifyUserSession((await cookies()).get(USER_SESSION_COOKIE)?.value);
   if (!userId) redirect("/kirish");
-  if (!/^[A-Za-z0-9-]{1,40}$/.test(matchId)) return;
+  // ESPN musobaqalari raqami uzun va ":" bilan: "o:europa-league:2026-12-26:jamoa1-jamoa2"
+  if (!/^[A-Za-z0-9:-]{1,160}$/.test(matchId)) redirect("/hisobni-top?xato=aniqlanmadi");
   if (!(await allow("pred", userId, 60, 600))) redirect("/hisobni-top?xato=limit");
 
   const a = parseScore(formData.get("s1"));

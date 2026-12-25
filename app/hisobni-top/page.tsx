@@ -3,7 +3,7 @@ import { cookies } from "next/headers";
 import Link from "next/link";
 import TeamCrest from "@/components/TeamCrest";
 import LeagueBadge from "@/components/LeagueBadge";
-import { formatDate, formatShortDate, todayTashkent, shiftDate } from "@/lib/format";
+import { formatDate, formatShortDate, matchDayOf, todayTashkent, shiftDate } from "@/lib/format";
 import { getLeagueLogos, type LeagueMatch } from "@/lib/league-store";
 import {
   getLeaderboard,
@@ -40,6 +40,7 @@ const ERRORS: Record<string, string> = {
   limit: "Juda ko'p urinish. Birozdan keyin qayta urinib ko'ring.",
   shart: "Qo'shilish uchun avval aksiya shartlarini o'qib chiqing.",
   aksiya: "Bu aksiya tugagan yoki topilmadi.",
+  aniqlanmadi: "O'yin aniqlanmadi, hisob saqlanmadi. Sahifani yangilab qayta urinib ko'ring.",
 };
 
 function PointsChip({ points, mult }: { points: number | null; mult?: number }) {
@@ -81,7 +82,10 @@ export default async function PredictPage({ searchParams }: Props) {
   upcoming.sort((a, b) => kickoffMs(a.m) - kickoffMs(b.m));
   const shown = upcoming.slice(0, 90);
   const byDate = new Map<string, typeof shown>();
-  for (const x of shown) byDate.set(x.m.date, [...(byDate.get(x.m.date) ?? []), x]);
+  for (const x of shown) {
+    const d = matchDayOf(x.m.date, x.m.time);
+    byDate.set(d, [...(byDate.get(d) ?? []), x]);
+  }
 
   // Maydon prognozi (reyting + jadval asosida): har bir ko'rsatilgan o'yin uchun
   const forecasts = new Map<string, { score: string; pct: [number, number, number] }>();
