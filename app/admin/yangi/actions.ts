@@ -1,0 +1,37 @@
+"use server";
+
+import { cookies } from "next/headers";
+import { redirect } from "next/navigation";
+import { createDraft, deleteDraft, getAiConfig, publishDraft, saveAiConfig } from "@/lib/ai-post";
+import { SESSION_COOKIE, verifySession } from "@/lib/auth";
+
+async function run(job: () => Promise<unknown>, ok: string) {
+  if (!(await verifySession((await cookies()).get(SESSION_COOKIE)?.value))) redirect("/admin/login");
+  let msg = ok;
+  try {
+    await job();
+  } catch (e) {
+    msg = e instanceof Error ? e.message : "Xato yuz berdi";
+  }
+  redirect(`/admin/ai?msg=${encodeURIComponent(msg)}`);
+}
+
+export async function createAction() {
+  await run(createDraft, "Qoralama tayyor");
+}
+export async function sendAction(f: FormData) {
+  const s = (k: string) => String(f.get(k) ?? "").trim();
+  await run(() => publishDraft({ title: s("title"), excerpt: s("excerpt"), content: s("content") }), "Telegram'ga yuborildi");
+}
+export async function removeAction() {
+  await run(deleteDraft, "Qoralama o'chirildi");
+}
+export async function limitAction(f: FormData) {
+  await run(async () => saveAiConfig({ ...(await getAiConfig()), limit: Number(f.get("limit")) }), "Limit saqlandi");
+}
+export async function autoAction() {
+  await run(async () => {
+    const c = await getAiConfig();
+    await saveAiConfig({ ...c, auto: !c.auto });
+  }, "Rejim o'zgartirildi");
+}
