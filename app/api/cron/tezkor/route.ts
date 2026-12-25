@@ -8,6 +8,7 @@
 // Har bir manba o'z chastotasida yangilanadi (lib/auto-sync.ts); ko'p chaqirsangiz ham ortiqcha so'rov ketmaydi.
 
 import { after } from "next/server";
+import { runAiAuto } from "@/lib/ai-post";
 import { runAutoSync } from "@/lib/auto-sync";
 
 export const dynamic = "force-dynamic";
@@ -30,6 +31,7 @@ export async function GET(req: Request) {
 
   // Pinger xizmatlari (cron-job.org) 30 soniyadan uzoq javobni xato deb hisoblaydi va vazifani o'chirib qo'yishi mumkin.
   // Shuning uchun darrov javob beramiz, ish javobdan keyin davom etadi. Tekshirish uchun: ?wait=1
+  after(() => runAiAuto().catch((e) => console.error("ai-auto:", e)));
   if (url.searchParams.get("wait") === "1") {
     const started = Date.now();
     await runAutoSync();
