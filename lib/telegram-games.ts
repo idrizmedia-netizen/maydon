@@ -8,7 +8,7 @@
 // Ixtiyoriy: TELEGRAM_CHANNEL_LINK (https://t.me/kanal_nomi) - kanal yopiq (-100...) bo'lsa, rasmda ko'rinadigan havola uchun.
 
 import { siteConfig } from "./config";
-import { dateTashkent, formatDate } from "./format";
+import { formatDate, matchDay } from "./format";
 import { upsertGames } from "./game-sync";
 import { syncOpenLeaguesForDate } from "./game-sources";
 import { fetchRecentMatchesAllLeagues } from "./football-data";
@@ -158,14 +158,15 @@ export async function postGamesToTelegram(
 
   const allowed: readonly number[] = kind === "natijalar" ? [-1, 0] : TG_DAY_OFFSETS;
   const list = Array.from(new Set(offsets.filter((o) => allowed.includes(o)))).sort((a, b) => a - b);
-  if (opts.sync !== false) await syncGamesForDates(list.map((o) => dateTashkent(o)));
+  // Har o'yin kuni ikki taqvim kuniga to'g'ri keladi (tungi o'yinlar uchun ertangi sana ham kerak).
+  if (opts.sync !== false) await syncGamesForDates(Array.from(new Set(list.flatMap((o) => [matchDay(o), matchDay(o + 1)]))));
 
   const chat_id = cleanChannelId(process.env.TELEGRAM_CHANNEL_ID);
   const link = channelLink();
   let sent = 0;
 
   for (const offset of list) {
-    const date = dateTashkent(offset);
+    const date = matchDay(offset);
     const title = gamesTitle(offset, date, kind, sport);
     // "O'yinlar" rasmida hamma o'yin emas, faqat eng kuchli va qiziqarlilari (jamoalar reytingi bo'yicha, ko'pi bilan 12 ta).
     // Natijalar va boshqa sportlar uchun, yoki opts.all bo'lsa, avvalgidek hammasi.

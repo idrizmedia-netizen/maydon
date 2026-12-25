@@ -4,7 +4,7 @@
 // Qulf bitta, shuning uchun kuniga faqat bir marta yuboriladi.
 
 import { claimSend, markSent } from "./claim";
-import { dateTashkent } from "./format";
+import { shiftDate, todayTashkent } from "./format";
 import { kvDel } from "./kv";
 import { postGamesToTelegram, syncGamesForDates, type TgGamesResult } from "./telegram-games";
 
@@ -27,7 +27,7 @@ export type MorningResult = {
 
 export async function sendMorningPost(force = false): Promise<MorningResult> {
   const started = Date.now();
-  const date = dateTashkent(0);
+  const date = todayTashkent(); // 08:00 dan keyin ishlaydi: taqvim kuni = o'yin kuni
   const out: MorningResult = { ok: true, date, sent: 0, done: [] };
   const auto = list(process.env.TELEGRAM_AUTO, "oyinlar");
   if (auto.includes("off")) return { ...out, skipped: "TELEGRAM_AUTO=off" };
@@ -37,7 +37,7 @@ export async function sendMorningPost(force = false): Promise<MorningResult> {
 
   let timer: ReturnType<typeof setTimeout> | undefined;
   await Promise.race([
-    syncGamesForDates([date, dateTashkent(-1)]).catch(() => {}),
+    syncGamesForDates([date, shiftDate(date, 1), shiftDate(date, -1)]).catch(() => {}),
     new Promise<void>((r) => (timer = setTimeout(r, SYNC_LIMIT_MS))),
   ]);
   clearTimeout(timer);

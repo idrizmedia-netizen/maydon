@@ -52,3 +52,21 @@ export function formatShortDate(date: string): string {
   if (!y || !m || !d) return date;
   return `${d} ${MONTHS[m - 1].slice(0, 3)}`;
 }
+
+/* ---------- O'yin kuni: 08:00 dan ertasi kun 08:00 gacha (Toshkent) ---------- */
+// Tunda (00:00-07:59) boshlanadigan o'yinlar oldingi kunning o'yinlari hisoblanadi.
+export const DAY_START = "08:00";
+
+export function matchDayToday(now: Date = new Date()): string {
+  // Toshkent vaqtidan 8 soat orqaga = UTC + 5 - 8
+  return new Date(now.getTime() - 3 * 3_600_000).toISOString().slice(0, 10);
+}
+
+export function matchDay(offsetDays: number): string {
+  return shiftDate(matchDayToday(), offsetDays);
+}
+
+// Saqlangan (taqvim) sana va vaqtdan o'yin kunini aniqlaydi.
+export function matchDayOf(date: string, time: string): string {
+  return time && time.padStart(5, "0") < DAY_START ? shiftDate(date, -1) : date;
+}

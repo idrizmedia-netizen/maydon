@@ -1,7 +1,7 @@
 // Kunning eng kuchli va qiziqarli o'yinlarini tanlaydi (jamoalar reytingi bo'yicha, lib/team-rating.ts).
 // Telegram'dagi "Bugungi o'yinlar" va kun natijalari shundan foydalanadi: hamma o'yin emas, faqat muhimlari.
 
-import { getGames, type Game } from "./games";
+import { getMatchDayGames, type Game } from "./games";
 import { FOOTBALL_LEAGUES, type LeagueDef } from "./sports-api";
 import { decidePost, matchImportance, rateTeam } from "./team-rating";
 
@@ -11,7 +11,7 @@ const defOf = (label?: string): LeagueDef | undefined => FOOTBALL_LEAGUES.find((
 
 // Kunning muhim o'yinlari (har qanday holatda), ahamiyati kamayish tartibida.
 export async function pickImportantGames(date: string): Promise<Picked[]> {
-  const games = await getGames(date).catch(() => []);
+  const games = await getMatchDayGames(date).catch(() => []);
   const picked: Picked[] = [];
   for (const g of games) {
     const def = defOf(g.league);

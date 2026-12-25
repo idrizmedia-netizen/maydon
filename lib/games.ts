@@ -4,7 +4,7 @@
 
 import { cache } from "react";
 import { kvDel, kvGet, kvHdel, kvHget, kvHgetall, kvHset, kvHsetMany } from "./kv";
-import { dateTashkent, todayTashkent } from "./format";
+import { dateTashkent, matchDayOf, matchDayToday, shiftDate, todayTashkent } from "./format";
 
 export type GameStatus = "rejalashtirilgan" | "jonli" | "tugadi";
 
@@ -20,6 +20,7 @@ export type Game = {
   league?: string; // masalan "Premier Liga", "Chempionlar Ligasi" - avtomatik yuklashda to'ldiriladi
   logo1?: string | null; // jamoa logotipi (football-data.org'dan, aniq)
   logo2?: string | null;
+  date?: string; // taqvim sanasi: faqat getMatchDayGames qo'shadi, bazaga yozilmaydi
   round?: number | null; // chempionat turi (football-data'dan), masalan 16
 };
 
@@ -81,7 +82,17 @@ export async function getGames(date: string = todayTashkent()): Promise<Game[]> 
 
 // Faqat sahifa chizishda (header lentasi, bosh sahifa): bitta so'rov ichida baza bir marta o'qiladi.
 // Yangilash (yozish) kodida ishlatmang - u eski nusxani ko'rib qoladi.
-export const getGamesForView = cache((date: string) => getGames(date));
+export const getGamesForView = cache((day: string) => getMatchDayGames(day));
+
+// Bitta "o'yin kuni": `day` kuni 08:00 dan ertasi kun 08:00 gacha, boshlanish tartibida.
+export async function getMatchDayGames(day: string = matchDayToday()): Promise<Game[]> {
+  const next = shiftDate(day, 1);
+  const [a, b] = await Promise.all([getGames(day), getGames(next)]);
+  return [
+    ...a.filter((g) => matchDayOf(day, g.time) === day).map((g) => ({ ...g, date: day })),
+    ...b.filter((g) => matchDayOf(next, g.time) === day).map((g) => ({ ...g, date: next })),
+  ];
+}
 
 // Bazada qolgan eski (futbol bo'lmagan) o'yinlarni o'chiradi: -14 dan +14 kungacha. Avto-yangilash kuniga bir marta chaqiradi.
 export async function purgeNonFootballGames(): Promise<number> {

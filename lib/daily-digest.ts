@@ -8,7 +8,7 @@
 // Cheklov: rasmda eng ko'pi bilan DIGEST_MAX_GAMES (standart 12) ta o'yin, ahamiyat tartibida.
 
 import { isOn } from "./auto-config";
-import { dateTashkent, formatDate } from "./format";
+import { formatDate, matchDay } from "./format";
 import { gamesTitle, offsetOf, prepareImagesFor, renderGamesPng } from "./games-image";
 import { claimSend, markSent, releaseSend } from "./claim";
 import { kvGet, kvMode } from "./kv";
@@ -52,7 +52,7 @@ export async function runDailyDigest(): Promise<DigestResult> {
 
   const maxGames = Number(process.env.DIGEST_MAX_GAMES) || 12;
   const link = channelLink();
-  for (const date of [dateTashkent(-1), dateTashkent(0)]) {
+  for (const date of [matchDay(-1), matchDay(0)]) {
     if ((await kvGet(claimKey(date), { fresh: true }).catch(() => null)) !== null) continue;
     const picked = await pickImportantGames(date);
     if (picked.length === 0) continue;
@@ -61,7 +61,7 @@ export async function runDailyDigest(): Promise<DigestResult> {
     const pending = picked.filter((p) => !finished.includes(p));
     // Tugamagan o'yin bor bo'lsa kutamiz (lekin 3,5 soatdan oshib qolgan bo'lsa - to'xtab qolgan/bekor qilingan, kutmaymiz).
     const waiting = pending.some((p) => {
-      const t = kickoffMs(date, p.game.time);
+      const t = kickoffMs(p.game.date ?? date, p.game.time);
       return Number.isNaN(t) || Date.now() - t < STALE_MS;
     });
     if (finished.length === 0 || waiting) continue;

@@ -9,8 +9,8 @@ import { ImageResponse } from "next/og";
 import { promises as fs } from "node:fs";
 import path from "node:path";
 import { categories, siteConfig } from "./config";
-import { dateTashkent, formatDate } from "./format";
-import { getGames, type Game } from "./games";
+import { formatDate, matchDay } from "./format";
+import { getMatchDayGames, type Game } from "./games";
 import { getLeagueLogos } from "./league-store";
 import { OG_FONTS } from "./og-fonts";
 import { FOOTBALL_LEAGUES } from "./sports-api";
@@ -69,7 +69,7 @@ export function gamesTitle(offset: number, date: string, kind: ImageKind = "oyin
 }
 
 export function offsetOf(date: string): number {
-  for (let o = -3; o <= 3; o++) if (dateTashkent(o) === date) return o;
+  for (let o = -3; o <= 3; o++) if (matchDay(o) === date) return o;
   return 99;
 }
 
@@ -96,7 +96,8 @@ function leagueMeta(title: string, category: string, leagueLogos: Record<string,
 
 // O'yinlarni vaqt bo'yicha tartiblab, liga/turnir bo'yicha guruhlaydi va rasmlarga bo'ladi.
 export function buildParts(games: Game[], leagueLogos: Record<string, string> = {}, perImage = GAMES_PER_IMAGE): ImagePart[] {
-  const sorted = [...games].sort((a, b) => (a.time || "99:99").localeCompare(b.time || "99:99"));
+  const at = (g: Game) => `${g.date ?? ""} ${g.time || "99:99"}`; // tungi o'yinlar oxirida
+  const sorted = [...games].sort((a, b) => at(a).localeCompare(at(b)));
   const groups = new Map<string, Game[]>();
   for (const g of sorted) {
     const key = (g.league && g.league.trim()) || catOf(g.category)?.name || "Boshqa sport";
@@ -110,7 +111,7 @@ export function buildParts(games: Game[], leagueLogos: Record<string, string> = 
     return i === -1 ? categories.length : i;
   };
   const ordered = [...groups.entries()].sort(
-    (a, b) => catRank(a[1][0]) - catRank(b[1][0]) || (a[1][0].time || "99:99").localeCompare(b[1][0].time || "99:99")
+    (a, b) => catRank(a[1][0]) - catRank(b[1][0]) || at(a[1][0]).localeCompare(at(b[1][0]))
   );
 
   const parts: ImagePart[] = [];
@@ -193,7 +194,7 @@ export async function prepareImagesFor(inputGames: Game[], kind: ImageKind = "oy
 
 // Kun o'yinlarini bazadan olib, logotiplarni topadi va yuklab, rasmga tayyorlaydi.
 export async function prepareGamesImages(date: string, kind: ImageKind = "oyinlar", sport = "all"): Promise<PreparedGames> {
-  const all = (await getGames(date)).filter((g) => sport === "all" || g.category === sport);
+  const all = (await getMatchDayGames(date)).filter((g) => sport === "all" || g.category === sport);
   return prepareImagesFor(all, kind);
 }
 

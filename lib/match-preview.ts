@@ -9,7 +9,7 @@ import { saveArticle } from "./articles";
 import { storeImage } from "./auto-article";
 import { isOn } from "./auto-config";
 import { siteConfig } from "./config";
-import { dateTashkent, formatDate, todayTashkent } from "./format";
+import { formatDate, matchDay, todayTashkent } from "./format";
 import { pickImportantGames } from "./important-games";
 import { kvDel, kvGet, kvIncrEx, kvMode } from "./kv";
 import { getLeagueLogos } from "./league-store";
@@ -44,8 +44,9 @@ export async function runMatchPreviews(opts: { maxNew?: number } = {}): Promise<
   const now = Date.now();
   const logos = await getLeagueLogos().catch(() => ({} as Record<string, string>));
   const picks = [];
-  for (const date of [today, dateTashkent(1)]) {
-    for (const p of await pickImportantGames(date)) {
+  for (const day of [matchDay(0), matchDay(1)]) {
+    for (const p of await pickImportantGames(day)) {
+      const date = p.game.date ?? day; // haqiqiy taqvim sanasi
       if (p.game.status !== "rejalashtirilgan" || !/^\d{1,2}:\d{2}$/.test(p.game.time)) continue;
       const t = Date.parse(`${date}T${p.game.time.padStart(5, "0")}:00+05:00`);
       const diffH = (t - now) / 3_600_000;
