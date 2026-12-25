@@ -49,6 +49,11 @@ export default async function AiPage({ searchParams }: { searchParams: Promise<{
         <form action={sendAction} className="space-y-3">
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src={draft.image} alt="" className="w-full max-w-xl rounded" />
+          {draft.source && (
+            <p className="break-all text-sm text-muted">
+              Manba: {draft.source.name}, «{draft.source.title}»: <a href={draft.source.url} target="_blank" rel="noreferrer" className="underline">{draft.source.url}</a>
+            </p>
+          )}
           <input name="title" aria-label="Sarlavha" defaultValue={draft.title} key={draft.title} required className={input} />
           <textarea name="excerpt" aria-label="Qisqa matn" defaultValue={draft.excerpt} key={draft.excerpt} required rows={3} className={input} />
           <textarea name="content" aria-label="Maqola matni" defaultValue={draft.content} key={draft.content} required rows={12} className={input} />
