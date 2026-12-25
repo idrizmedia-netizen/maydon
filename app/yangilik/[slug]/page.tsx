@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Image from "next/image";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { after } from "next/server";
 import ArticleCard from "@/components/ArticleCard";
 import Comments from "@/components/Comments";
 import CoverPanel from "@/components/CoverPanel";
@@ -54,9 +55,9 @@ export default async function ArticlePage({ params }: Props) {
 
   // O'quvchi sonini oshiramiz: bir tashrifchi 30 daqiqada bir marta, botlar sanalmaydi.
   // (sahifa ko'rsatilishini kutmaydi, xato bo'lsa jim o'tadi)
-  visitorId()
-    .then((v) => incrementViews(slug, v))
-    .catch(() => {});
+  // after(): javobdan keyin ishlaydi va serverless funksiya uni yarmida to'xtatmaydi.
+  const visitor = await visitorId().catch(() => null);
+  after(() => incrementViews(slug, visitor).catch(() => {}));
 
   const cat = getCategory(article.category);
   const related = await getRelated(article, 3);
