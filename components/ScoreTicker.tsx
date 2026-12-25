@@ -2,7 +2,7 @@ import Link from "next/link";
 import LiveRefresh from "./LiveRefresh";
 import TeamCrest from "./TeamCrest";
 import { scheduleAutoSync } from "@/lib/auto-sync";
-import { todayTashkent } from "@/lib/format";
+import { matchDayToday } from "@/lib/format";
 import { getGamesForView, type Game } from "@/lib/games";
 
 // Jamoa nomini lentaga sig'adigan qilib qisqartiradi: "Manchester City FC" -> "Manchester City"
@@ -14,13 +14,13 @@ function short(name: string): string {
 function order(a: Game, b: Game) {
   const rank = (g: Game) => (g.status === "jonli" ? 0 : g.status === "rejalashtirilgan" ? 1 : 2);
   if (rank(a) !== rank(b)) return rank(a) - rank(b);
-  return (a.time || "99:99").localeCompare(b.time || "99:99");
+  return `${a.date} ${a.time || "99:99"}`.localeCompare(`${b.date} ${b.time || "99:99"}`);
 }
 
 // Header tagidagi "Bugungi o'yinlar" lentasi: jonli hisob, vaqt va natijalar. Har sahifada ko'rinadi.
 export default async function ScoreTicker() {
   scheduleAutoSync(); // eskirgan ma'lumotlarni javobdan keyin yangilaydi (qulflar bilan himoyalangan)
-  const games = (await getGamesForView(todayTashkent()).catch(() => [])).sort(order).slice(0, 24);
+  const games = (await getGamesForView(matchDayToday()).catch(() => [])).sort(order).slice(0, 24);
   if (games.length === 0) return null;
   const live = games.some((g) => g.status === "jonli");
 
