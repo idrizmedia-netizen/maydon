@@ -14,7 +14,7 @@ export const metadata: Metadata = {
   alternates: { canonical: "/oyinlar/ligalar" },
 };
 export const dynamic = "force-dynamic";
-export const maxDuration = 30; // avtomatik yangilash javobdan keyin ishlaydi
+export const maxDuration = 60; // avtomatik yangilash javobdan keyin ishlaydi
 
 export default async function LeaguesPage() {
   scheduleAutoSync();
