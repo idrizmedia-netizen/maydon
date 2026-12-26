@@ -33,6 +33,7 @@ export default async function AiPage({ searchParams }: { searchParams: Promise<{
       <div className="flex flex-wrap gap-3">
         {(
           [
+            ["kun", "Kun yangiliklari"],
             ["jadval", "Jadval tahlili"],
             ["yangilik", "Jahon yangiligi"],
             ["tarix", "Qiziqarli fakt"],
