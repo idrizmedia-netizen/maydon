@@ -4,10 +4,11 @@ import { findPhoto, onThisDay, rssItems, wikiClub, type Photo, type SourceItem }
 import { saveArticle } from "./articles";
 import { storeImage } from "./auto-article";
 import { siteConfig } from "./config";
+import { prepareLeagueImage } from "./standings-image";
 import { countKind, getHistory, quotas, remember, seen, sentByKind, similar, type Key, type Kind } from "./ai-history";
 import { dateTashkent, todayTashkent } from "./format";
 import { kvDel, kvGet, kvIncr, kvIncrEx, kvLock, kvSet } from "./kv";
-import { getStandings } from "./league-store";
+import { getStandings, getStoredMatches } from "./league-store";
 import { FOOTBALL_LEAGUES } from "./sports-api";
 import { shortTeamName } from "./team-name";
 import { tgRequest } from "./telegram-api";
@@ -32,7 +33,25 @@ export const getDraft = async (): Promise<AiDraft | null> => JSON.parse((await k
 export const deleteDraft = () => kvDel("ai:draft");
 
 const STYLE = "Uslub: har abzats mos emoji va **qisqa qalin sarlavha** bilan boshlansin, abzats 2-3 gapdan iborat; sarlavhada (title) emoji bo'lmasin; manba yoki sayt nomini yozma; barcha sonlarni faqat raqam bilan yoz (so'z bilan emas).";
-const TOPICS = ["chempionlik poygasi", "eng samarali hujumlar", "eng mustahkam himoyalar"];
+const TOPICS = ["chempionatning umumiy tahlili"];
+
+// To'purar, assistent, oxirgi tur natijalari va keyingi o'yinlar
+async function leagueExtra(l: (typeof FOOTBALL_LEAGUES)[number]): Promise<string> {
+  const [img, stored] = await Promise.all([prepareLeagueImage(l).catch(() => null), getStoredMatches(l.key).catch(() => null)]);
+  const data = img?.ok ? img.data : null;
+  const next = (stored?.matches ?? [])
+    .filter((m) => m.score1 === null && m.date >= dateTashkent(0))
+    .sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time))
+    .slice(0, 10);
+  const part = (title: string, lines: string[]) => (lines.length ? `${title}:\n${lines.join("\n")}` : "");
+  return [
+    part("Butun jadval (o'rin, jamoa, o'yin, ochko)", (data?.rows ?? []).map((r) => `${r.pos}. ${shortTeamName(r.team)} ${r.played} ${r.points}`)),
+    part("To'purarlar (gol)", (data?.scorers ?? []).map((s) => `${s.player} (${shortTeamName(s.team)}): ${s.goals}`)),
+    part("Assistentlar", (data?.assisters ?? []).map((s) => `${s.player} (${shortTeamName(s.team)}): ${s.assists}`)),
+    part("Oxirgi tur natijalari", (data?.results ?? []).map((m) => `${shortTeamName(m.team1)} ${m.score1}:${m.score2} ${shortTeamName(m.team2)}`)),
+    part("Keyingi o'yinlar", next.map((m) => `${m.date.slice(8)}.${m.date.slice(5, 7)} ${shortTeamName(m.team1)} - ${shortTeamName(m.team2)}`)),
+  ].filter(Boolean).join("\n\n");
+}
 
 // Jadval tahliliga yaroqli: 14 kun ichida yangilangan, kamida 4 jamoa va 3 tur
 const ready = (s: { updatedAt: number; tables: { rows: { played: number }[] }[] }) => {
@@ -237,11 +256,12 @@ Material:\n${data}`,
 export async function createDraft(kind: AiKind = "jadval"): Promise<AiDraft> {
   if (kind !== "jadval") return fromSource(kind);
   const d = await pickData(true);
-  const data = `${d.league.label}\n${d.facts}`;
-  const prompt = `Sen o'zbek sport jurnalistisan. Mavzu: ${d.topic}. Faqat quyidagi ma'lumotdan foydalanib, lotin yozuvida jonli, qiziqarli va batafsil tahliliy post yoz: diqqatni tortadigan kirish, jamoalar bo'yicha tahlil, oxirida o'quvchiga savol. Mos joyda emoji ishlat, raqamli ro'yxat tuzma.
-Qoidalar: yangi raqam, fakt, futbolchi yoki tarix qo'shma; raqamlarni hisoblab chiqarma (ayirma, o'rtacha yozma); sonlarni raqam bilan yoz.
-${STYLE}
-JSON qaytar: {"theme": "${THEMES.join(" | ")} dan mavzuga eng mosi", "title": "70 belgigacha", "excerpt": "1-2 gap", "content": "4 qisqa abzats, 800-1300 belgi, markdown. Jadval alohida chiqadi: hamma raqamni sanab chiqma, faqat eng qiziqlarini ayt"}
+  const data = `${d.league.label}\n${d.facts}\n\n${await leagueExtra(d.league)}`;
+  const prompt = `Sen O'zbekistonning eng kuchli futbol tahlilchisisan. Mavzu: ${d.league.label}, ${d.topic}. Faqat berilgan ma'lumotga tayanib, lotin yozuvida chuqur, jonli va qiziqarli tahlil yoz. Faqat hujum va himoya raqamlariga yopishib qolma: chempionat manzarasini to'liq ko'rsat.
+content tuzilishi (har bo'lim emoji va **qalin sarlavha** bilan, 2-4 gap; ma'lumoti yo'q bo'limni tashlab ket):
+🔥 umumiy manzara va intriga; 🏆 chempionlik va yevrokubok poygasi; ⚠️ quyi pog'onadagi kurash; 😲 sensatsiya va hafsalani pir qilgan jamoa (nega shunday deb o'ylashingni jadvaldan asosla); 👟 to'purarlar va assistentlar; 📅 keyingi turning 3 ta eng muhim o'yini va har biriga taxmining; 🔮 shu o'yinlardan keyin jadval qanday o'zgarishi mumkin va mavsum yakuni bo'yicha taxmin; ❓ o'quvchiga savol.
+Qoidalar: yangi fakt, futbolchi, jarohat yoki tarix qo'shma; raqamlarni hisoblab chiqarma; taxminni "mening taxminim" deb aniq ajrat, aniq hisob aytma; sonlarni faqat raqam bilan yoz; manba va sayt nomini yozma; title'da emoji bo'lmasin.
+JSON qaytar: {"title": "70 belgigacha", "excerpt": "1-2 gap", "content": "2000-2800 belgi, markdown", "theme": "stadion"}
 Ma'lumot:\n${data}`;
   return saveDraft({ ...(await checked(prompt, data)), label: d.league.label, color: d.league.color, rows: d.rows, kind, keys: [{ id: d.id, title: "" }], source: { name: "Maydon News statistikasi", title: `${d.league.label} jadvali`, url: `${siteConfig.url}/oyinlar/ligalar/${d.league.key}` }, table: d.table });
 }

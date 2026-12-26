@@ -26,6 +26,7 @@ import { getLeagueLogos } from "./league-store";
 import { claimSend, markSent, releaseSend } from "./claim";
 import { sendPhotoUpload, channelLink } from "./telegram-games";
 import { prepareMatchImage, renderMatchPng } from "./match-image";
+import { getTimeline, timelineCaption, timelineMarkdown } from "./match-timeline";
 import { buildMatchArticle, reportsFromEvents, resultCaption, type MatchReport } from "./match-report";
 import { buildMatchContext, matchImportance, rateTeam } from "./team-rating";
 import { articleTelegramEnabled, minImportance, takeTelegramSlot } from "./telegram-quota";
@@ -73,6 +74,8 @@ async function publishArticle(r: MatchReport, png: ArrayBuffer, importance = 0):
   // Maqoladan oldin jamoalar reytingi va kontekstni yig'amiz; xato bo'lsa, oddiy (qisqaroq) maqola yoziladi.
   const ctx = await buildMatchContext(r.def, r.home, r.away, r.date).catch(() => undefined);
   const draft = buildMatchArticle(r, ctx);
+  const timeline = timelineMarkdown(await getTimeline(r));
+  if (timeline) draft.content += `\n\n${timeline}`;
   const image = await storeImage(png);
   const slug = await saveArticle({
     title: draft.title,
@@ -103,7 +106,7 @@ async function publishArticle(r: MatchReport, png: ArrayBuffer, importance = 0):
 async function postResult(r: MatchReport, png: ArrayBuffer, url: string): Promise<void> {
   const link = channelLink();
   const buttons = [{ text: "Batafsil →", url }, ...(link ? [{ text: "Kanalga obuna", url: link }] : [])];
-  const res = await sendPhotoUpload(cleanChannelId(process.env.TELEGRAM_CHANNEL_ID), png, resultCaption(r, url), { inline_keyboard: [buttons] });
+  const res = await sendPhotoUpload(cleanChannelId(process.env.TELEGRAM_CHANNEL_ID), png, timelineCaption(resultCaption(r, url), await getTimeline(r)), { inline_keyboard: [buttons] });
   if (!res.ok) throw new Error(`Telegram: ${res.description ?? "xato"}`);
 }
 

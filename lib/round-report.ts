@@ -19,7 +19,8 @@ import { FOOTBALL_LEAGUES, type LeagueDef } from "./sports-api";
 import { shortTeamName } from "./team-name";
 import { rateTeam } from "./team-rating";
 import { channelLink, sendPhotoUpload } from "./telegram-games";
-import { sendRoundDetails } from "./round-extra";
+import { postLeagueTableToTelegram } from "./telegram-games";
+import { prepareLeagueImage, renderTablePng } from "./standings-image";
 import { cleanChannelId, telegramConfigured } from "./telegram";
 import { takeTelegramSlot } from "./telegram-quota";
 
@@ -176,7 +177,9 @@ export async function runRoundReports(opts: { maxNew?: number } = {}): Promise<R
       try {
         const rep = await buildReport(def, g, cur);
         const png = await renderRoundPng(await prepareRoundImage({ def, title: rep.shortTitle, date: rep.last, games: rep.games, goals: rep.goals, rows: rep.rows, leagueLogo: logos[def.key] ?? null }));
-        const image = await storeImage(png);
+        // Saytdagi maqola muqovasi ham o'sha jadval rasmi
+        const table = await prepareLeagueImage(def).catch(() => null);
+        const image = await storeImage(table?.ok ? await renderTablePng(table.data, channelLink()) : png);
         const slug = await saveArticle({
           title: rep.title,
           date: today,
@@ -194,11 +197,12 @@ export async function runRoundReports(opts: { maxNew?: number } = {}): Promise<R
         out.created.push({ title: rep.title, slug });
 
         if (process.env.AUTO_ROUNDS_TELEGRAM?.toLowerCase() !== "off" && telegramConfigured() && (await takeTelegramSlot("tur"))) {
-          const url = `${siteConfig.url}/yangilik/${slug}`;
-          const link = channelLink();
-          const caption = `📊 <b>${rep.title.replace(/&/g, "&amp;").replace(/</g, "&lt;")}</b>\n\n⚽️ ${rep.games} ta o'yin, ${rep.goals} ta gol\n🌐 ${url}`;
-          await sendPhotoUpload(cleanChannelId(process.env.TELEGRAM_CHANNEL_ID), png, caption, { inline_keyboard: [[{ text: "Batafsil →", url }, ...(link ? [{ text: "Kanalga obuna", url: link }] : [])]] }).catch(() => null);
-          await sendRoundDetails(def, g.matches, rep.title).catch((e) => console.error("tur-tafsilot:", e));
+          // Admin paneldagi "Liga jadvali" tugmasi bilan bir xil xabar; o'tmasa, oddiy rasm yuboriladi
+          const sent = await postLeagueTableToTelegram(def.key).catch(() => null);
+          if (!sent?.ok) {
+            const url = `${siteConfig.url}/yangilik/${slug}`;
+            await sendPhotoUpload(cleanChannelId(process.env.TELEGRAM_CHANNEL_ID), png, `📊 ${url}`, { inline_keyboard: [] }).catch(() => null);
+          }
         }
       } catch (e) {
         out.errors.push(`${def.label} ${g.md}-tur: ${e instanceof Error ? e.message : "xato"}`.slice(0, 160));
