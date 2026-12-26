@@ -31,24 +31,40 @@ export const sentToday = async () => Number(await kvGet(countKey(), { fresh: tru
 export const getDraft = async (): Promise<AiDraft | null> => JSON.parse((await kvGet("ai:draft", { fresh: true })) || "null");
 export const deleteDraft = () => kvDel("ai:draft");
 
-const STYLE = "Uslub: har abzats mos emoji va **qisqa qalin sarlavha** bilan boshlansin, abzats 2-3 gapdan iborat; sarlavhada (title) emoji bo'lmasin; manba yoki sayt nomini yozma.";
+const STYLE = "Uslub: har abzats mos emoji va **qisqa qalin sarlavha** bilan boshlansin, abzats 2-3 gapdan iborat; sarlavhada (title) emoji bo'lmasin; manba yoki sayt nomini yozma; barcha sonlarni faqat raqam bilan yoz (so'z bilan emas).";
 const TOPICS = ["chempionlik poygasi", "eng samarali hujumlar", "eng mustahkam himoyalar"];
+
+// Jadval tahliliga yaroqli: 14 kun ichida yangilangan, kamida 4 jamoa va 3 tur
+const ready = (s: { updatedAt: number; tables: { rows: { played: number }[] }[] }) => {
+  const rows = s.tables[0]?.rows ?? [];
+  return Date.now() - s.updatedAt <= 14 * 86400_000 && rows.length >= 4 && rows[0].played >= 3;
+};
+
+export async function leagueCoverage() {
+  const list = await Promise.all(FOOTBALL_LEAGUES.map(async (l) => ({ label: l.label, s: await getStandings(l.key) })));
+  return {
+    ready: list.filter((x) => x.s && ready(x.s)).map((x) => x.label),
+    stale: list.filter((x) => x.s && !ready(x.s)).map((x) => x.label),
+  };
+}
 
 async function pickData(fresh = false) {
   const history = fresh ? await getHistory() : [];
   const seq = await kvIncr("ai:seq");
-  // Barcha chempionatlar; eng uzoq vaqt chiqmagani birinchi
+  // Qoralama yuborilmasa ham navbat aylanadi: oxirgi tanlangan ligalar ro'yxati saqlanadi
+  const recent: string[] = JSON.parse((await kvGet("ai:leagues", { fresh: true })) || "[]");
   const lastUsed = (key: string) => {
-    const i = history.findIndex((h) => h.id.startsWith(`jadval:${key}:`));
-    return i < 0 ? Number.MAX_SAFE_INTEGER : i;
+    const picked = recent.indexOf(key);
+    if (picked >= 0) return picked;
+    const sent = history.findIndex((h) => h.id.startsWith(`jadval:${key}:`));
+    return sent < 0 ? Number.MAX_SAFE_INTEGER : 1000 + sent;
   };
   const leagues = [...FOOTBALL_LEAGUES].sort((a, b) => lastUsed(b.key) - lastUsed(a.key));
   for (const l of leagues) {
     const s = await getStandings(l.key);
     // Eskirgan (7 kundan oshgan) yoki mavsum boshidagi jadval ishlatilmaydi
-    if (!s || Date.now() - s.updatedAt > 7 * 86400_000) continue;
+    if (!s || !ready(s)) continue;
     const all = s.tables[0]?.rows ?? [];
-    if (all.length < 6 || all[0].played < 5) continue;
     const t = seq % TOPICS.length;
     const sorted = [...all].sort((a, b) => (t === 1 ? b.gf - a.gf : t === 2 ? a.ga - b.ga : a.pos - b.pos)).slice(0, 6);
     const facts = sorted.map(
@@ -59,6 +75,7 @@ async function pickData(fresh = false) {
     // Yangi tur o'ynalmaguncha bu liga qayta chiqmaydi
     const id = `jadval:${l.key}:${Math.max(...all.map((r) => r.played))}`; // har turda bitta liga bir marta
     if (seen(history, { id, title: "" })) continue;
+    if (fresh) await kvSet("ai:leagues", JSON.stringify([l.key, ...recent.filter((k) => k !== l.key)]));
     return { id, league: l, topic: TOPICS[t], facts: facts.join("\n"), rows, table };
   }
   throw new Error("Yangi jadval tahlili yo'q: hammasi yuborilgan yoki jadvallar eskirgan.");
@@ -111,7 +128,8 @@ type Base = Text & { label: string; color: string; rows: CardRow[]; table?: Tabl
 // 3 martagacha urinadi. Manbada yo'q raqam qolsa, faqat o'sha gaplar olib tashlanadi.
 async function checked(prompt: string, data: string): Promise<Text> {
   const allowed = new Set([...numbers(data), ...wordNumbers(data), dateTashkent(0).slice(0, 4)]);
-  const bad = (s: string) => numbers(s).filter((n) => !allowed.has(n));
+  // So'z bilan yozilgan sonlar tekshiruvdan o'tib ketmasligi uchun ular ham xato hisoblanadi
+  const bad = (s: string) => [...numbers(s).filter((n) => !allowed.has(n)), ...(s.match(/\b(o['‘’ʻ]n|yigirma|o['‘’ʻ]ttiz|qirq|ellik|oltmish|yetmish)\b/gi) ?? [])];
   const deadline = Date.now() + 48_000; // sahifa 60 soniyada uziladi
   let hint = "";
   let last: Text | undefined;
