@@ -44,7 +44,7 @@ export default async function AiPage({ searchParams }: { searchParams: Promise<{
           </form>
         ))}
       </div>
-      <p className="text-sm text-muted">Avtomatik rejim faqat jadval tahlilini yuboradi. Qolgan ikkitasini manbasi bilan solishtirib, o'zingiz tasdiqlang.</p>
+      <p className="text-sm text-muted">Avtomatik rejim faqat jadval tahlilini yuboradi. Qolganlarini manbasi bilan solishtirib, o'zingiz tasdiqlang.</p>
 
       {draft && (
         <form action={sendAction} className="space-y-3">
