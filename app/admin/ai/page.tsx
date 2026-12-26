@@ -22,7 +22,7 @@ export default async function AiPage({ searchParams }: { searchParams: Promise<{
         </form>
         <form action={limitAction} className="flex items-end gap-2">
           <label className="text-sm font-semibold">
-            Kunlik limit (0–{MAX_LIMIT})
+            Kunlik limit
             <input key={cfg.limit} name="limit" type="number" min={0} max={MAX_LIMIT} defaultValue={cfg.limit} className={`${input} mt-1 !w-28 block`} />
           </label>
           <SubmitButton className={btn}>Saqlash</SubmitButton>
@@ -51,7 +51,7 @@ export default async function AiPage({ searchParams }: { searchParams: Promise<{
           <img src={draft.image} alt="" className="w-full max-w-xl rounded" />
           {draft.source && (
             <p className="break-all text-sm text-muted">
-              Manba: {draft.source.name}, «{draft.source.title}»: <a href={draft.source.url} target="_blank" rel="noreferrer" className="underline">{draft.source.url}</a>
+              Tekshirish uchun manba (postga yozilmaydi): {draft.source.name}, «{draft.source.title}»: <a href={draft.source.url} target="_blank" rel="noreferrer" className="underline">{draft.source.url}</a>
             </p>
           )}
           <input name="title" aria-label="Sarlavha" defaultValue={draft.title} key={draft.title} required className={input} />
