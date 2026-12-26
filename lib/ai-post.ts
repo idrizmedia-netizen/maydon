@@ -1,5 +1,5 @@
 // AI post: bazadagi jadvaldan Gemini matn yozadi, kod raqamlarni tekshiradi. Kunlik limit va avto rejim admin -> AI postlar.
-import { renderAiCard, type CardRow } from "./ai-card";
+import { renderAiCard, THEMES, type CardRow, type TableRow, type Theme } from "./ai-card";
 import { rssItems, wikiClub, type SourceItem } from "./ai-sources";
 import { saveArticle } from "./articles";
 import { storeImage } from "./auto-article";
@@ -14,9 +14,9 @@ import { channelLink } from "./telegram-games";
 import { cleanChannelId, postArticleToTelegram, telegramConfigured } from "./telegram";
 
 export type AiConfig = { auto: boolean; limit: number };
-export type AiDraft = { title: string; excerpt: string; content: string; label: string; color: string; rows: CardRow[]; image: string; source?: Source; slug?: string };
-export type Source = { name: string; title: string; url: string; data?: string };
-export const MAX_LIMIT = 10;
+export type AiDraft = { title: string; excerpt: string; content: string; label: string; color: string; rows: CardRow[]; image: string; table?: TableRow[]; theme?: Theme; source?: Source; slug?: string };
+export type Source = { name: string; title: string; url: string };
+export const MAX_LIMIT = 1000;
 
 export async function getAiConfig(): Promise<AiConfig> {
   const c = JSON.parse((await kvGet("ai:cfg", { fresh: true })) || "{}");
@@ -30,6 +30,7 @@ export const sentToday = async () => Number(await kvGet(countKey(), { fresh: tru
 export const getDraft = async (): Promise<AiDraft | null> => JSON.parse((await kvGet("ai:draft", { fresh: true })) || "null");
 export const deleteDraft = () => kvDel("ai:draft");
 
+const STYLE = "Uslub: har abzats mos emoji va **qisqa qalin sarlavha** bilan boshlansin, abzats 2-3 gapdan iborat; sarlavhada (title) emoji bo'lmasin; manba yoki sayt nomini yozma.";
 const TOPICS = ["chempionlik poygasi", "eng samarali hujumlar", "eng mustahkam himoyalar"];
 
 async function pickData() {
@@ -48,14 +49,15 @@ async function pickData() {
       (r) => `${shortTeamName(r.team)}: ${r.pos}-o'rin, ${r.points} ochko, ${r.played} o'yin, ${r.won} g'alaba, ${r.draw} durang, ${r.lost} mag'lubiyat, ${r.gf} gol urgan, ${r.ga} gol o'tkazgan`,
     );
     const rows = sorted.slice(0, 3).map((r) => ({ crest: r.crest, team: shortTeamName(r.team), value: t === 1 ? `${r.gf} gol` : t === 2 ? `${r.ga} o'tkazgan` : `${r.points} ochko` }));
-    return { league: l, topic: TOPICS[t], facts: facts.join("\n"), rows };
+    const table: TableRow[] = sorted.map((r) => ({ pos: r.pos, team: shortTeamName(r.team), crest: r.crest, p: r.played, w: r.won, d: r.draw, l: r.lost, gf: r.gf, ga: r.ga, pts: r.points }));
+    return { league: l, topic: TOPICS[t], facts: facts.join("\n"), rows, table };
   }
   throw new Error("Yangi jadval ma'lumoti topilmadi (avval jadvallarni yangilang).");
 }
 
 const numbers = (s: string): string[] => s.match(/\d+/g) ?? [];
 
-async function askGemini(prompt: string): Promise<{ title: string; excerpt: string; content: string }> {
+async function askGemini(prompt: string): Promise<Text> {
   const key = process.env.GEMINI_API_KEY?.trim();
   if (!key) throw new Error("GEMINI_API_KEY sozlanmagan.");
   const model = process.env.GEMINI_MODEL?.trim() || "gemini-3.5-flash-lite";
@@ -73,12 +75,12 @@ async function askGemini(prompt: string): Promise<{ title: string; excerpt: stri
   const data = await res.json();
   const out = JSON.parse(data.candidates?.[0]?.content?.parts?.map((p: { text?: string }) => p.text ?? "").join("") || "{}");
   if (!out.title || !out.excerpt || !out.content) throw new Error("Gemini to'liq javob bermadi.");
-  return { title: String(out.title), excerpt: String(out.excerpt), content: String(out.content) };
+  return { title: String(out.title), excerpt: String(out.excerpt), content: String(out.content), theme: THEMES.includes(out.theme) ? out.theme : undefined };
 }
 
 export type AiKind = "jadval" | "yangilik" | "tarix";
-type Text = { title: string; excerpt: string; content: string };
-type Base = Text & { label: string; color: string; rows: CardRow[]; source: Source };
+type Text = { title: string; excerpt: string; content: string; theme?: Theme };
+type Base = Text & { label: string; color: string; rows: CardRow[]; table?: TableRow[]; source: Source };
 
 // Manbada yo'q raqam chiqsa, bir marta qayta so'raladi, keyin to'xtatiladi
 async function checked(prompt: string, data: string): Promise<Text> {
@@ -116,7 +118,8 @@ async function fromSource(kind: "yangilik" | "tarix"): Promise<AiDraft> {
   const out = await checked(
     `Sen o'zbek sport jurnalistisan. Quyidagi inglizcha materialdan ${kind === "tarix" ? "klub haqida eng qiziqarli faktlarni tanlab" : "futbol xabarini"} o'z so'zlaring bilan, lotin yozuvida o'zbekcha jonli, qiziqarli va batafsil post yoz: diqqatni tortadigan kirish, asosiy voqea, oxirida o'quvchiga savol. Mos joyda emoji ishlat, raqamli ro'yxat tuzma, mazmunsiz gap bilan cho'zma. Jumlalarni so'zma-so'z tarjima qilma.
 Qoidalar: materialda yo'q fakt va raqam qo'shma; sonlarni materialdagidek raqam bilan yoz; mish-mish bo'lsa, mish-mish ekanini ayt.
-JSON qaytar: {"title": "70 belgigacha", "excerpt": "1-2 gap", "content": "materialga qarab 3-6 abzats (mazmun yetsa 1200-2000 belgi), markdown"}
+${STYLE}
+JSON qaytar: {"theme": "${THEMES.join(" | ")} dan mavzuga eng mosi", "title": "70 belgigacha", "excerpt": "1-2 gap", "content": "materialga qarab 3-6 abzats (mazmun yetsa 1200-2000 belgi), markdown"}
 Material:\n${data}`,
     data,
   );
@@ -139,34 +142,40 @@ export async function createDraft(kind: AiKind = "jadval"): Promise<AiDraft> {
   const data = `${d.league.label}\n${d.facts}`;
   const prompt = `Sen o'zbek sport jurnalistisan. Mavzu: ${d.topic}. Faqat quyidagi ma'lumotdan foydalanib, lotin yozuvida jonli, qiziqarli va batafsil tahliliy post yoz: diqqatni tortadigan kirish, jamoalar bo'yicha tahlil, oxirida o'quvchiga savol. Mos joyda emoji ishlat, raqamli ro'yxat tuzma.
 Qoidalar: yangi raqam, fakt, futbolchi yoki tarix qo'shma; raqamlarni hisoblab chiqarma (ayirma, o'rtacha yozma); sonlarni raqam bilan yoz.
-JSON qaytar: {"title": "70 belgigacha", "excerpt": "1-2 gap", "content": "5-6 abzats, 1500-2200 belgi, markdown"}
+${STYLE}
+JSON qaytar: {"theme": "${THEMES.join(" | ")} dan mavzuga eng mosi", "title": "70 belgigacha", "excerpt": "1-2 gap", "content": "4 qisqa abzats, 800-1300 belgi, markdown. Jadval alohida chiqadi: hamma raqamni sanab chiqma, faqat eng qiziqlarini ayt"}
 Ma'lumot:\n${data}`;
-  return saveDraft({ ...(await checked(prompt, data)), label: d.league.label, color: d.league.color, rows: d.rows, source: { name: "Maydon News statistikasi", title: `${d.league.label} jadvali`, url: `${siteConfig.url}/oyinlar/ligalar/${d.league.key}`, data: d.facts } });
+  return saveDraft({ ...(await checked(prompt, data)), label: d.league.label, color: d.league.color, rows: d.rows, source: { name: "Maydon News statistikasi", title: `${d.league.label} jadvali`, url: `${siteConfig.url}/oyinlar/ligalar/${d.league.key}` }, table: d.table });
 }
 
 const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 
-// Saytdagi maqola oxiri: to'liq manba va kuzatishga chaqiriq
-function siteTail(s?: Source): string {
+// Telefonda tekis turadigan jadval (monospace)
+function textTable(rows: TableRow[]): string {
+  const line = (a: string | number, team: string, b: (string | number)[]) => `${String(a).padEnd(3)}${team.slice(0, 11).padEnd(12)}${b.map((v) => String(v).padStart(3)).join("")}`;
+  return [line("#", "Jamoa", ["O'", "G'", "D", "M", "Och"]), ...rows.map((r) => line(r.pos, r.team, [r.p, r.w, r.d, r.l, r.pts]))].join("\n");
+}
+
+// Saytdagi maqola oxiri: jadval va kuzatishga chaqiriq
+function siteTail(d: AiDraft): string {
   const tg = channelLink();
-  const src = s ? `**Manba:** ${s.name}, «${s.title}»\n\n[${s.url}](${s.url})${s.data ? `\n\n**Raqamlar:**\n\n${s.data.split("\n").map((l) => `- ${l}`).join("\n")}` : ""}` : "";
-  return `${src}\n\n---\n\nBizni kuzating: [${siteConfig.url}](${siteConfig.url})${tg ? ` va [Telegram kanalimiz](${tg})` : ""}`;
+  const table = d.table ? `\`\`\`\n${textTable(d.table)}\n\`\`\`\n\n` : "";
+  return `${table}---\n\nBizni kuzating: [${siteConfig.url}](${siteConfig.url})${tg ? ` va [Telegram kanalimiz](${tg})` : ""}`;
 }
 
 // Uzun matnli bitta xabar, rasm tepada katta ko'rinishda. O'tmasa, odatdagi rasm + izoh usuli.
 async function sendPost(d: AiDraft, article: { title: string; excerpt: string; image: string; category: string; tags: string[] }) {
   const slug = d.slug!;
   const tg = channelLink();
-  const s = d.source;
   const tail =
-    (s ? `\n\n${s.data ? `📊 <b>Raqamlar:</b>\n${esc(s.data)}\n\n` : ""}📰 <b>Manba:</b> ${esc(s.name)}, «${esc(s.title)}»\n${esc(s.url)}` : "") +
+    (d.table ? `\n\n📊 <b>Turnir jadvali</b>\n<pre>${esc(textTable(d.table))}</pre>` : "") +
     `\n\n👉 <b>Bizni kuzatib boring!</b>\n🌐 Sayt: ${siteConfig.url}${tg ? `\n📢 Telegram: ${tg}` : ""}`;
   const head = `<b>${esc(d.title)}</b>\n\n`;
-  let body = d.content.replace(/^#+\s*/gm, "").replace(/\*\*|__|`/g, "").trim();
+  let body = d.content.replace(/^#+\s*/gm, "").replace(/__|`/g, "").trim();
   while (esc(body).length + head.length + tail.length > 4090) body = `${body.slice(0, body.length - 120).trimEnd()}…`;
   const res = await tgRequest("sendMessage", {
     chat_id: cleanChannelId(process.env.TELEGRAM_CHANNEL_ID),
-    text: head + esc(body) + tail,
+    text: head + esc(body).replace(/\*\*(.+?)\*\*/g, "<b>$1</b>").replace(/\*\*/g, "") + tail,
     parse_mode: "HTML",
     link_preview_options: { url: `${siteConfig.url}${d.image}`, show_above_text: true, prefer_large_media: true },
     reply_markup: { inline_keyboard: [[{ text: "Saytda o'qish →", url: `${siteConfig.url}/yangilik/${slug}` }]] },
@@ -186,7 +195,7 @@ export async function publishDraft(edit?: { title: string; excerpt: string; cont
   const d: AiDraft = { ...old, ...edit };
   if (d.title !== old.title) d.image = await storeImage(await renderAiCard(d));
   const article = { title: d.title, excerpt: d.excerpt, image: d.image, category: "chempionatlar", tags: [d.label] };
-  d.slug = await saveArticle({ ...article, slug: d.slug, content: `${d.content}\n\n${siteTail(d.source)}`, date: todayTashkent(), kind: "maqola", author: "Maydon News", featured: false, draft: false, media: "none" });
+  d.slug = await saveArticle({ ...article, slug: d.slug, content: `${d.content}\n\n${siteTail(d)}`, date: todayTashkent(), kind: "maqola", author: "Maydon News", featured: false, draft: false, media: "none" });
   await kvSet("ai:draft", JSON.stringify(d)); // Telegram xato bersa, qayta yuborishda maqola takrorlanmaydi
   await sendPost(d, article);
   await kvIncrEx(countKey(), 36 * 3600);
