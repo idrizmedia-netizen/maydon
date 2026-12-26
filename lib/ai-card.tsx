@@ -25,11 +25,18 @@ const art = (t: Theme) =>
 type Card = { title: string; label: string; color: string; rows: CardRow[]; table?: TableRow[]; theme?: Theme; photo?: { url: string; credit: string } };
 const COLS = [["O'", "p"], ["G'", "w"], ["D", "d"], ["M", "l"], ["UG", "gf"], ["O'G", "ga"]] as const;
 
+// Havoladagi rasmni (jpg, png, webp) 900x900 JPEG'ga keltiradi
+export async function loadPhoto(url: string): Promise<string> {
+  const res = await fetch(url, { headers: { "User-Agent": "MaydonNews/1.0 (https://maydonnews.uz)" }, signal: AbortSignal.timeout(8000) });
+  if (!res.ok) throw new Error("rasm ochilmadi");
+  const sharp = (await import("sharp")).default;
+  const jpg = await sharp(Buffer.from(await res.arrayBuffer())).rotate().resize(900, 900, { fit: "cover", position: "top" }).jpeg().toBuffer();
+  return `data:image/jpeg;base64,${jpg.toString("base64")}`;
+}
+
 // Surat + pastda sarlavha, muallif yozuvi bilan
 async function photoCard(d: Card, photo: { url: string; credit: string }) {
-  const res = await fetch(photo.url, { headers: { "User-Agent": "MaydonNews/1.0 (https://maydonnews.uz)" }, signal: AbortSignal.timeout(8000) });
-  if (!res.ok) return null;
-  const src = `data:image/jpeg;base64,${Buffer.from(await res.arrayBuffer()).toString("base64")}`;
+  const src = await loadPhoto(photo.url);
   const logo = await loadSiteLogo();
   return new ImageResponse(
     (

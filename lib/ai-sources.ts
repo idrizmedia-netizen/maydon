@@ -38,7 +38,7 @@ export async function wikiClub(team: string): Promise<SourceItem | null> {
 export type Photo = { url: string; credit: string };
 
 // Faqat erkin litsenziyali (Wikimedia Commons) surat; muallif va litsenziya rasm ustiga yoziladi
-export async function commonsPhoto(subject: string): Promise<Photo | undefined> {
+async function portrait(subject: string): Promise<Photo | undefined> {
   try {
     const api = async (host: string, p: Record<string, string>) => {
       const data = await (await get(`https://${host}/w/api.php?${new URLSearchParams({ action: "query", format: "json", redirects: "1", ...p })}`)).json();
@@ -75,4 +75,39 @@ export async function onThisDay(month: string, day: string, year: number): Promi
   } catch {
     return [];
   }
+}
+
+const freeInfo = (info: any): Photo | undefined => {
+  const license = info?.extmetadata?.LicenseShortName?.value ?? "";
+  if (!/^(CC|Public domain)/i.test(license) || info.mime !== "image/jpeg") return;
+  return { url: info.thumburl, credit: `Foto: ${clean(info.extmetadata.Artist?.value).slice(0, 50) || "noma'lum muallif"} / ${license} / Wikimedia Commons` };
+};
+
+// Commons qidiruvi: fayl nomida qahramon ismi bo'lgan erkin surat
+async function commonsSearch(subject: string): Promise<Photo | undefined> {
+  const q = new URLSearchParams({ action: "query", format: "json", generator: "search", gsrnamespace: "6", gsrsearch: `${subject} filetype:bitmap`, gsrlimit: "10", prop: "imageinfo", iiprop: "url|extmetadata|mime", iiurlwidth: "1000" });
+  const data = await (await get(`https://commons.wikimedia.org/w/api.php?${q}`)).json();
+  const word = subject.split(" ").pop()!.toLowerCase();
+  for (const p of Object.values(data.query?.pages ?? {}) as any[]) {
+    const photo = p.title.toLowerCase().includes(word) ? freeInfo(p.imageinfo?.[0]) : undefined;
+    if (photo) return photo;
+  }
+}
+
+// Pexels: mavzuga oid bepul surat (PEXELS_API_KEY bo'lsa)
+const STOCK: Record<string, string> = { gol: "soccer goal net", kubok: "football trophy", transfer: "football shirt", jarohat: "soccer player injury", tarix: "vintage football", murabbiy: "soccer coach", kartochka: "referee card", stadion: "football stadium" };
+async function stockPhoto(theme: string): Promise<Photo | undefined> {
+  const key = process.env.PEXELS_API_KEY?.trim();
+  if (!key) return;
+  const q = new URLSearchParams({ query: STOCK[theme] ?? STOCK.stadion, per_page: "20", orientation: "square" });
+  const res = await fetch(`https://api.pexels.com/v1/search?${q}`, { headers: { Authorization: key }, cache: "no-store", signal: AbortSignal.timeout(8000) });
+  const list = res.ok ? ((await res.json()).photos ?? []) : [];
+  const p = list[Math.floor(Math.random() * list.length)];
+  return p && { url: p.src.large, credit: `Foto: ${p.photographer} / Pexels` };
+}
+
+// Tartib: qahramon surati -> Commons qidiruvi -> mavzuga oid surat -> (topilmasa) chizma
+export async function findPhoto(subject: string | undefined, theme = "stadion"): Promise<Photo | undefined> {
+  const none = () => undefined;
+  return (subject && ((await portrait(subject).catch(none)) || (await commonsSearch(subject).catch(none)))) || (await stockPhoto(theme).catch(none));
 }

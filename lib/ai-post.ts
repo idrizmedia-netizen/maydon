@@ -1,6 +1,6 @@
 // AI post: bazadagi jadvaldan Gemini matn yozadi, kod raqamlarni tekshiradi. Kunlik limit va avto rejim admin -> AI postlar.
-import { renderAiCard, THEMES, type CardRow, type TableRow, type Theme } from "./ai-card";
-import { commonsPhoto, onThisDay, rssItems, wikiClub, type Photo, type SourceItem } from "./ai-sources";
+import { loadPhoto, renderAiCard, THEMES, type CardRow, type TableRow, type Theme } from "./ai-card";
+import { findPhoto, onThisDay, rssItems, wikiClub, type Photo, type SourceItem } from "./ai-sources";
 import { saveArticle } from "./articles";
 import { storeImage } from "./auto-article";
 import { siteConfig } from "./config";
@@ -189,7 +189,7 @@ Material:\n${data}`,
   const name = host.includes("wikipedia") ? "Vikipediya" : host.includes("bbc") ? "BBC Sport" : host.includes("guardian") ? "The Guardian" : host.includes("sky") ? "Sky Sports" : host.includes("espn") ? "ESPN" : host;
   const draft = await saveDraft({
     ...out,
-    photo: out.subject ? await commonsPhoto(out.subject) : undefined,
+    photo: await findPhoto(out.subject, out.theme),
     source: { name, title: item.title, url: item.link },
     label: kind === "tarix" ? "Qiziqarli fakt" : kind === "kun" ? "Kun yangiliklari" : "Jahon futboli",
     color: "#F5C518",
@@ -246,6 +246,19 @@ async function sendPost(d: AiDraft, article: { title: string; excerpt: string; i
   if (res.ok) return void (await kvSet(`tg:posted:${slug}`, String(res.result?.message_id ?? 0)));
   const t = await postArticleToTelegram({ ...article, slug });
   if (!t.ok) throw new Error(`Telegram: ${t.detail ?? t.reason}`);
+}
+
+// Admin qo'ygan havoladagi rasm (foydalanishga ruxsat borligi admin zimmasida)
+export async function setDraftPhoto(url: string, credit: string): Promise<void> {
+  const d = await getDraft();
+  if (!d) throw new Error("Qoralama yo'q.");
+  if (!/^https:\/\//i.test(url) || !credit) throw new Error("Rasm havolasi (https) va muallifini yozing.");
+  const photo = { url, credit: `Foto: ${credit.replace(/^foto:\s*/i, "").slice(0, 80)}` };
+  await loadPhoto(url).catch(() => {
+    throw new Error("Rasmni ochib bo'lmadi. Rasmning to'g'ridan-to'g'ri havolasini qo'ying yoki boshqa rasm tanlang.");
+  });
+  const next = { ...d, photo };
+  await kvSet("ai:draft", JSON.stringify({ ...next, image: await store(next) }));
 }
 
 export async function publishDraft(edit?: { title: string; excerpt: string; content: string }): Promise<void> {
