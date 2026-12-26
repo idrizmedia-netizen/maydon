@@ -4,7 +4,7 @@ export type SourceItem = { title: string; text: string; link: string };
 const UA = { "User-Agent": "MaydonNews/1.0 (https://maydonnews.uz)" };
 const get = (url: string) => fetch(url, { headers: UA, cache: "no-store", signal: AbortSignal.timeout(8000) });
 // AI_RSS (vergul bilan) - o'z manbalaringiz
-const FEEDS = "https://feeds.bbci.co.uk/sport/football/rss.xml,https://www.theguardian.com/football/rss";
+const FEEDS = "https://feeds.bbci.co.uk/sport/football/rss.xml,https://www.theguardian.com/football/rss,https://www.skysports.com/rss/12040,https://www.espn.com/espn/rss/soccer/news";
 
 const clean = (s = "") =>
   s.replace(/<!\[CDATA\[|\]\]>/g, "").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/<[^>]+>/g, " ")
@@ -33,4 +33,46 @@ export async function wikiClub(team: string): Promise<SourceItem | null> {
   const data = await (await get(`https://en.wikipedia.org/w/api.php?${q}`)).json();
   const page = Object.values(data.query?.pages ?? {})[0] as { title: string; extract?: string; fullurl: string } | undefined;
   return page?.extract ? { title: page.title, text: page.extract.slice(0, 7000), link: page.fullurl } : null;
+}
+
+export type Photo = { url: string; credit: string };
+
+// Faqat erkin litsenziyali (Wikimedia Commons) surat; muallif va litsenziya rasm ustiga yoziladi
+export async function commonsPhoto(subject: string): Promise<Photo | undefined> {
+  try {
+    const api = async (host: string, p: Record<string, string>) => {
+      const data = await (await get(`https://${host}/w/api.php?${new URLSearchParams({ action: "query", format: "json", redirects: "1", ...p })}`)).json();
+      return Object.values(data.query?.pages ?? {})[0] as any;
+    };
+    const file = (await api("en.wikipedia.org", { titles: subject, prop: "pageimages", piprop: "name" }))?.pageimage;
+    if (!file || !/\.jpe?g$/i.test(file)) return;
+    const info = (await api("commons.wikimedia.org", { titles: `File:${file}`, prop: "imageinfo", iiprop: "url|extmetadata", iiurlwidth: "1000" }))?.imageinfo?.[0];
+    const license = info?.extmetadata?.LicenseShortName?.value ?? "";
+    if (!/^(CC|Public domain)/i.test(license)) return;
+    const author = clean(info.extmetadata.Artist?.value).slice(0, 50) || "noma'lum muallif";
+    return { url: info.thumburl, credit: `Foto: ${author} / ${license} / Wikimedia Commons` };
+  } catch {
+    return;
+  }
+}
+
+// Shu kuni tarixda: futbolga oid voqealar va futbolchilarning tug'ilgan kunlari
+export async function onThisDay(month: string, day: string, year: number): Promise<SourceItem[]> {
+  try {
+    const data = await (await get(`https://en.wikipedia.org/api/rest_v1/feed/onthisday/all/${month}/${day}`)).json();
+    return ["selected", "events", "births"].flatMap((kind) =>
+      ((data[kind] ?? []) as any[])
+        .filter((e) => /footbal/i.test(e.text + (e.pages?.[0]?.description ?? "")) && !/American|Australian|gridiron|Canadian/i.test(e.text + (e.pages?.[0]?.description ?? "")) && e.pages?.[0])
+        .map((e) => {
+          const p = e.pages[0];
+          return {
+            title: p.normalizedtitle ?? p.title,
+            text: `${kind === "births" ? "Tug'ilgan kun. " : ""}Sana: ${year - e.year} yil oldin, ${e.year}-yil. ${e.text}. ${p.extract ?? ""}`.slice(0, 2000),
+            link: p.content_urls.desktop.page as string,
+          };
+        }),
+    );
+  } catch {
+    return [];
+  }
 }

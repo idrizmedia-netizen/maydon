@@ -22,10 +22,42 @@ export const THEMES = Object.keys(ART) as Theme[];
 const art = (t: Theme) =>
   `data:image/svg+xml;base64,${Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200" width="400" height="400" fill="none" stroke="#fff" stroke-linecap="round" stroke-linejoin="round">${ART[t] ?? ART.stadion}</svg>`).toString("base64")}`;
 
-type Card = { title: string; label: string; color: string; rows: CardRow[]; table?: TableRow[]; theme?: Theme };
+type Card = { title: string; label: string; color: string; rows: CardRow[]; table?: TableRow[]; theme?: Theme; photo?: { url: string; credit: string } };
 const COLS = [["O'", "p"], ["G'", "w"], ["D", "d"], ["M", "l"], ["UG", "gf"], ["O'G", "ga"]] as const;
 
+// Surat + pastda sarlavha, muallif yozuvi bilan
+async function photoCard(d: Card, photo: { url: string; credit: string }) {
+  const res = await fetch(photo.url, { headers: { "User-Agent": "MaydonNews/1.0 (https://maydonnews.uz)" }, signal: AbortSignal.timeout(8000) });
+  if (!res.ok) return null;
+  const src = `data:image/jpeg;base64,${Buffer.from(await res.arrayBuffer()).toString("base64")}`;
+  const logo = await loadSiteLogo();
+  return new ImageResponse(
+    (
+      <div style={{ display: "flex", position: "relative", width: "100%", height: "100%", background: "#0B1026", color: "#fff", fontFamily: "Inter" }}>
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src={src} alt="" width={900} height={900} style={{ width: 900, height: 900, objectFit: "cover", objectPosition: "top" }} />
+        <div style={{ display: "flex", flexDirection: "column", justifyContent: "flex-end", position: "absolute", left: 0, bottom: 0, width: 900, height: 520, padding: "0 40px 18px", backgroundImage: "linear-gradient(180deg, rgba(5,8,20,0) 0%, rgba(5,8,20,0.95) 70%)" }}>
+          <div style={{ display: "flex" }}>
+            <span style={{ padding: "8px 22px", borderRadius: 30, background: "#F5C518", color: "#111", fontSize: 24, fontWeight: 700 }}>{d.label}</span>
+          </div>
+          <div style={{ display: "flex", marginTop: 16, fontFamily: "Oswald", fontSize: 52, lineHeight: 1.2 }}>{d.title.slice(0, 80)}</div>
+          <div style={{ display: "flex", marginTop: 16, fontSize: 17, color: "#C9D1E0" }}>{photo.credit}</div>
+        </div>
+        {logo && (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img src={logo} alt="" width={287} height={40} style={{ position: "absolute", top: 28, right: 28 }} />
+        )}
+      </div>
+    ),
+    { width: 900, height: 900, fonts: OG_FONTS },
+  ).arrayBuffer();
+}
+
 export async function renderAiCard(d: Card): Promise<ArrayBuffer> {
+  if (d.photo) {
+    const card = await photoCard(d, d.photo).catch(() => null);
+    if (card) return card;
+  }
   const table = d.table ?? [];
   const [siteLogo, images] = await Promise.all([loadSiteLogo(), prefetchImages([...d.rows, ...table].map((r) => r.crest ?? ""))]);
   const palettes = [["#0B1026", "#3A1C71", "#FFD166"], ["#04150F", "#0F5132", "#C6FF4A"], ["#17030A", "#7A0C2E", "#FFB454"], ["#031521", "#0B4F7A", "#4DF3FF"], ["#12051F", "#4A126B", "#FF6BD6"]];
