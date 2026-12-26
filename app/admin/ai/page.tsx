@@ -1,4 +1,4 @@
-import { getAiConfig, getDraft, MAX_LIMIT, sentToday } from "@/lib/ai-post";
+import { leagueCoverage, getAiConfig, getDraft, MAX_LIMIT, sentToday } from "@/lib/ai-post";
 import { quotas, sentByKind as loadByKind } from "@/lib/ai-history";
 import SubmitButton from "./SubmitButton";
 import { photoAction, autoAction, createAction, limitAction, removeAction, sendAction } from "./actions";
@@ -11,7 +11,7 @@ const btn = "rounded bg-hl px-4 py-2 font-bold text-ink hover:opacity-90";
 const input = "w-full rounded border border-line bg-surface px-3 py-2";
 
 export default async function AiPage({ searchParams }: { searchParams: Promise<{ msg?: string }> }) {
-  const [{ msg }, cfg, draft, sent, sentByKind] = await Promise.all([searchParams, getAiConfig(), getDraft(), sentToday(), loadByKind()]);
+  const [{ msg }, cfg, draft, sent, sentByKind, coverage] = await Promise.all([searchParams, getAiConfig(), getDraft(), sentToday(), loadByKind(), leagueCoverage()]);
   return (
     <div className="space-y-6">
       <h1 className="text-2xl font-extrabold">AI postlar</h1>
@@ -48,6 +48,12 @@ export default async function AiPage({ searchParams }: { searchParams: Promise<{
       <p className="text-sm text-muted">
         Avtomatik taqsimot: jahon yangiligi {quotas(cfg.limit).yangilik}, kun yangiliklari {quotas(cfg.limit).kun}, fakt {quotas(cfg.limit).tarix}, jadval {quotas(cfg.limit).jadval}. Bugun: {sentByKind.yangilik} / {sentByKind.kun} / {sentByKind.tarix} / {sentByKind.jadval}.
       </p>
+
+      <details className="text-sm text-muted">
+        <summary>Jadval tahlili uchun tayyor chempionatlar: {coverage.ready.length}</summary>
+        <p className="mt-2">{coverage.ready.join(", ") || "Yo'q"}</p>
+        {coverage.stale.length > 0 && <p className="mt-2">Jadvali eski yoki hali yetarli o'yin yo'q: {coverage.stale.join(", ")}</p>}
+      </details>
 
       {draft && (
         <form action={photoAction} className="space-y-2 rounded border border-line p-3">
