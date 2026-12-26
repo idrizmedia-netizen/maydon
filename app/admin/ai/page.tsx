@@ -1,6 +1,6 @@
 import { getAiConfig, getDraft, MAX_LIMIT, sentToday } from "@/lib/ai-post";
 import SubmitButton from "./SubmitButton";
-import { autoAction, createAction, limitAction, removeAction, sendAction } from "./actions";
+import { photoAction, autoAction, createAction, limitAction, removeAction, sendAction } from "./actions";
 
 export const metadata = { title: "AI postlar" };
 export const dynamic = "force-dynamic";
@@ -45,6 +45,16 @@ export default async function AiPage({ searchParams }: { searchParams: Promise<{
         ))}
       </div>
       <p className="text-sm text-muted">Avtomatik rejim faqat jadval tahlilini yuboradi. Qolganlarini manbasi bilan solishtirib, o'zingiz tasdiqlang.</p>
+
+      {draft && (
+        <form action={photoAction} className="space-y-2 rounded border border-line p-3">
+          <p className="text-sm font-semibold">Rasmni havoladan almashtirish</p>
+          <input name="url" type="url" required placeholder="https://… (rasmning o'z havolasi)" aria-label="Rasm havolasi" className={input} />
+          <input name="credit" required placeholder="Muallif yoki manba" aria-label="Rasm muallifi" className={input} />
+          <p className="text-sm text-muted">Faqat foydalanishga ruxsat berilgan rasmni qo'ying: o'zingizniki, erkin litsenziyali yoki klubning matbuot uchun bergani.</p>
+          <SubmitButton className={btn}>Rasmni qo'yish</SubmitButton>
+        </form>
+      )}
 
       {draft && (
         <form action={sendAction} className="space-y-3">

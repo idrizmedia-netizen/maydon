@@ -2,7 +2,7 @@
 
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
-import { type AiKind, createDraft, deleteDraft, getAiConfig, publishDraft, saveAiConfig } from "@/lib/ai-post";
+import { type AiKind, createDraft, deleteDraft, getAiConfig, publishDraft, saveAiConfig, setDraftPhoto } from "@/lib/ai-post";
 import { SESSION_COOKIE, verifySession } from "@/lib/auth";
 
 async function run(job: () => Promise<unknown>, ok: string) {
@@ -34,4 +34,7 @@ export async function autoAction() {
     const c = await getAiConfig();
     await saveAiConfig({ ...c, auto: !c.auto });
   }, "Rejim o'zgartirildi");
+}
+export async function photoAction(f: FormData) {
+  await run(() => setDraftPhoto(String(f.get("url") ?? "").trim(), String(f.get("credit") ?? "").trim()), "Rasm almashtirildi");
 }
