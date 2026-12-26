@@ -17,7 +17,7 @@ export async function rssItems(): Promise<SourceItem[]> {
     urls.map(async (u) => {
       try {
         const xml = await (await get(u)).text();
-        return (xml.match(/<item[\s>][\s\S]*?<\/item>/g) ?? []).slice(0, 8).map((it) => {
+        return (xml.match(/<item[\s>][\s\S]*?<\/item>/g) ?? []).slice(0, 25).map((it) => {
           const tag = (t: string) => clean(it.match(new RegExp(`<${t}[^>]*>([\\s\\S]*?)</${t}>`))?.[1]);
           return { title: tag("title"), text: tag("description").slice(0, 700), link: tag("link") };
         });

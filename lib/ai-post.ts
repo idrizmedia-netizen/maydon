@@ -4,6 +4,7 @@ import { findPhoto, onThisDay, rssItems, trending, wikiClub, type Photo, type So
 import { saveArticle } from "./articles";
 import { storeImage } from "./auto-article";
 import { siteConfig } from "./config";
+import { countKind, getHistory, quotas, remember, seen, sentByKind, similar, type Key, type Kind } from "./ai-history";
 import { dateTashkent, todayTashkent } from "./format";
 import { kvDel, kvGet, kvIncr, kvIncrEx, kvLock, kvSet } from "./kv";
 import { getStandings } from "./league-store";
@@ -14,7 +15,7 @@ import { channelLink } from "./telegram-games";
 import { cleanChannelId, postArticleToTelegram, telegramConfigured } from "./telegram";
 
 export type AiConfig = { auto: boolean; limit: number };
-export type AiDraft = { title: string; excerpt: string; content: string; label: string; color: string; rows: CardRow[]; image: string; table?: TableRow[]; theme?: Theme; photo?: Photo; source?: Source; slug?: string };
+export type AiDraft = { title: string; excerpt: string; content: string; label: string; color: string; rows: CardRow[]; image: string; kind?: Kind; keys?: Key[]; table?: TableRow[]; theme?: Theme; photo?: Photo; source?: Source; slug?: string };
 export type Source = { name: string; title: string; url: string };
 export const MAX_LIMIT = 1000;
 
@@ -33,26 +34,30 @@ export const deleteDraft = () => kvDel("ai:draft");
 const STYLE = "Uslub: har abzats mos emoji va **qisqa qalin sarlavha** bilan boshlansin, abzats 2-3 gapdan iborat; sarlavhada (title) emoji bo'lmasin; manba yoki sayt nomini yozma.";
 const TOPICS = ["chempionlik poygasi", "eng samarali hujumlar", "eng mustahkam himoyalar"];
 
-async function pickData() {
+async function pickData(fresh = false) {
+  const history = fresh ? await getHistory() : [];
   const seq = await kvIncr("ai:seq");
   const leagues = FOOTBALL_LEAGUES.filter((l) => l.group === "top" || l.key === "uzbekistan");
-  for (let i = 0; i < leagues.length; i++) {
+  for (let i = 0; i < leagues.length * TOPICS.length; i++) {
     const l = leagues[(seq + i) % leagues.length];
     const s = await getStandings(l.key);
     // Eskirgan (7 kundan oshgan) yoki mavsum boshidagi jadval ishlatilmaydi
     if (!s || Date.now() - s.updatedAt > 7 * 86400_000) continue;
     const all = s.tables[0]?.rows ?? [];
     if (all.length < 6 || all[0].played < 5) continue;
-    const t = seq % TOPICS.length;
+    const t = (seq + Math.floor(i / leagues.length)) % TOPICS.length;
     const sorted = [...all].sort((a, b) => (t === 1 ? b.gf - a.gf : t === 2 ? a.ga - b.ga : a.pos - b.pos)).slice(0, 6);
     const facts = sorted.map(
       (r) => `${shortTeamName(r.team)}: ${r.pos}-o'rin, ${r.points} ochko, ${r.played} o'yin, ${r.won} g'alaba, ${r.draw} durang, ${r.lost} mag'lubiyat, ${r.gf} gol urgan, ${r.ga} gol o'tkazgan`,
     );
     const rows = sorted.slice(0, 3).map((r) => ({ crest: r.crest, team: shortTeamName(r.team), value: t === 1 ? `${r.gf} gol` : t === 2 ? `${r.ga} o'tkazgan` : `${r.points} ochko` }));
     const table: TableRow[] = sorted.map((r) => ({ pos: r.pos, team: shortTeamName(r.team), crest: r.crest, p: r.played, w: r.won, d: r.draw, l: r.lost, gf: r.gf, ga: r.ga, pts: r.points }));
-    return { league: l, topic: TOPICS[t], facts: facts.join("\n"), rows, table };
+    // O'yin o'tmaguncha bir xil liga va mavzu qayta chiqmaydi
+    const id = `jadval:${l.key}:${t}:${sorted.map((r) => `${r.played}-${r.points}`).join(",")}`;
+    if (seen(history, { id, title: "" })) continue;
+    return { id, league: l, topic: TOPICS[t], facts: facts.join("\n"), rows, table };
   }
-  throw new Error("Yangi jadval ma'lumoti topilmadi (avval jadvallarni yangilang).");
+  throw new Error("Yangi jadval tahlili yo'q: hammasi yuborilgan yoki jadvallar eskirgan.");
 }
 
 // "1,000" va "1 000" bir xil; inglizcha so'z bilan yozilgan sonlar ham manbada bor deb hisoblanadi
@@ -97,7 +102,7 @@ async function askGemini(prompt: string, timeout: number): Promise<Text> {
 
 export type AiKind = "jadval" | "yangilik" | "tarix" | "kun";
 type Text = { title: string; excerpt: string; content: string; theme?: Theme; subject?: string };
-type Base = Text & { label: string; color: string; rows: CardRow[]; table?: TableRow[]; photo?: Photo; source: Source };
+type Base = Text & { label: string; color: string; rows: CardRow[]; table?: TableRow[]; photo?: Photo; source: Source; kind: Kind; keys: Key[] };
 
 // 3 martagacha urinadi. Manbada yo'q raqam qolsa, faqat o'sha gaplar olib tashlanadi.
 async function checked(prompt: string, data: string): Promise<Text> {
@@ -153,22 +158,28 @@ async function saveDraft(base: Base): Promise<AiDraft> {
 }
 
 async function fromSource(kind: "yangilik" | "tarix" | "kun"): Promise<AiDraft> {
-  const used: string[] = JSON.parse((await kvGet("ai:used", { fresh: true })) || "[]");
+  const history = await getHistory();
+  const isNew = (i: SourceItem) => !seen(history, { id: i.link, title: i.title });
+  let keys: Key[] = [];
   let item: SourceItem | undefined;
   let crest: CardRow | undefined;
   if (kind === "kun") {
-    const news = (await rssItems()).filter((i) => !used.includes(i.link)).sort(() => Math.random() - 0.5).slice(0, 12);
+    const news: SourceItem[] = [];
+    for (const i of (await rssItems()).filter(isNew).sort(() => Math.random() - 0.5)) {
+      if (news.length < 6 && !news.some((n) => similar(n.title, i.title))) news.push(i);
+    }
     if (news.length >= 3) item = { title: "Kun yangiliklari", text: news.map((n) => `- ${n.title}. ${n.text.slice(0, 300)}`).join("\n"), link: news[0].link };
+    keys = news.map((n) => ({ id: n.link, title: n.title }));
   } else if (kind === "tarix" && Math.random() < 0.6) {
     const [y, m, day] = dateTashkent(0).split("-");
-    const all = (await onThisDay(m, day, Number(y))).filter((i) => !used.includes(i.link));
+    const all = (await onThisDay(m, day, Number(y))).filter(isNew);
     // Tug'ilgan kunlar kamroq (taxminan 4 ta faktdan 1 tasi) va faqat mashhurlar
     const famous = Math.random() < 0.4 ? await trending(all.filter((i) => i.birthday)) : [];
     const list = famous.length ? famous : all.filter((i) => !i.birthday);
     item = list[Math.floor(Math.random() * list.length)];
   }
   if (kind === "yangilik") {
-    const fresh = (await rssItems()).filter((i) => !used.includes(i.link));
+    const fresh = (await rssItems()).filter(isNew);
     item = fresh[Math.floor(Math.random() * fresh.length)];
   }
   if (kind === "tarix" && !item) {
@@ -176,13 +187,13 @@ async function fromSource(kind: "yangilik" | "tarix" | "kun"): Promise<AiDraft> 
       const d = await pickData();
       const team = d.rows[Math.floor(Math.random() * d.rows.length)];
       const page = await wikiClub(team.team);
-      if (page && !used.includes(page.link)) [item, crest] = [page, { team: team.team, value: "", crest: team.crest }];
+      if (page && isNew(page)) [item, crest] = [page, { team: team.team, value: "", crest: team.crest }];
     }
   }
   if (!item) throw new Error("Yangi material topilmadi. Keyinroq urinib ko'ring.");
   const data = `${item.title}\n${item.text}`;
   const out = await checked(
-    `Sen o'zbek sport jurnalistisan. Quyidagi inglizcha materialdan ${kind === "tarix" ? "eng qiziqarli faktlarni tanlab" : kind === "kun" ? "eng muhim 5-6 xabarni tanlab, har birini alohida qisqa abzatsda" : "futbol xabarini"} o'z so'zlaring bilan, lotin yozuvida o'zbekcha jonli, qiziqarli va batafsil post yoz: diqqatni tortadigan kirish, asosiy voqea, oxirida o'quvchiga savol. Mos joyda emoji ishlat, raqamli ro'yxat tuzma, mazmunsiz gap bilan cho'zma. Jumlalarni so'zma-so'z tarjima qilma.
+    `Sen o'zbek sport jurnalistisan. Quyidagi inglizcha materialdan ${kind === "tarix" ? "eng qiziqarli faktlarni tanlab" : kind === "kun" ? "barcha xabarlarni, har birini alohida qisqa abzatsda" : "futbol xabarini"} o'z so'zlaring bilan, lotin yozuvida o'zbekcha jonli, qiziqarli va batafsil post yoz: diqqatni tortadigan kirish, asosiy voqea, oxirida o'quvchiga savol. Mos joyda emoji ishlat, raqamli ro'yxat tuzma, mazmunsiz gap bilan cho'zma. Jumlalarni so'zma-so'z tarjima qilma.
 Qoidalar: materialda yo'q fakt va raqam qo'shma; sonlarni materialdagidek raqam bilan yoz; mish-mish bo'lsa, mish-mish ekanini ayt. Iqtibosni faqat materialda bo'lsa keltir va alohida qatorda > belgisi bilan yoz. "subject" maydoniga postning bosh qahramoni (futbolchi, murabbiy yoki klub) nomini inglizcha Vikipediyadagidek yoz.
 ${STYLE}
 JSON qaytar: {"theme": "${THEMES.join(" | ")} dan mavzuga eng mosi", "title": "70 belgigacha", "excerpt": "1-2 gap", "content": "materialga qarab 3-6 abzats (mazmun yetsa 1200-2000 belgi), markdown"}
@@ -195,24 +206,25 @@ Material:\n${data}`,
     ...out,
     photo: await findPhoto(item.birthday ? item.title : out.subject, out.theme, kind !== "tarix"),
     source: { name, title: item.title, url: item.link },
+    kind,
+    keys: keys.length ? keys : [{ id: item.link, title: item.title }],
     label: kind === "tarix" ? "Qiziqarli fakt" : kind === "kun" ? "Kun yangiliklari" : "Jahon futboli",
     color: "#F5C518",
     rows: crest ? [crest] : [],
   });
-  await kvSet("ai:used", JSON.stringify([item.link, ...used].slice(0, 200)));
   return draft;
 }
 
 export async function createDraft(kind: AiKind = "jadval"): Promise<AiDraft> {
   if (kind !== "jadval") return fromSource(kind);
-  const d = await pickData();
+  const d = await pickData(true);
   const data = `${d.league.label}\n${d.facts}`;
   const prompt = `Sen o'zbek sport jurnalistisan. Mavzu: ${d.topic}. Faqat quyidagi ma'lumotdan foydalanib, lotin yozuvida jonli, qiziqarli va batafsil tahliliy post yoz: diqqatni tortadigan kirish, jamoalar bo'yicha tahlil, oxirida o'quvchiga savol. Mos joyda emoji ishlat, raqamli ro'yxat tuzma.
 Qoidalar: yangi raqam, fakt, futbolchi yoki tarix qo'shma; raqamlarni hisoblab chiqarma (ayirma, o'rtacha yozma); sonlarni raqam bilan yoz.
 ${STYLE}
 JSON qaytar: {"theme": "${THEMES.join(" | ")} dan mavzuga eng mosi", "title": "70 belgigacha", "excerpt": "1-2 gap", "content": "4 qisqa abzats, 800-1300 belgi, markdown. Jadval alohida chiqadi: hamma raqamni sanab chiqma, faqat eng qiziqlarini ayt"}
 Ma'lumot:\n${data}`;
-  return saveDraft({ ...(await checked(prompt, data)), label: d.league.label, color: d.league.color, rows: d.rows, source: { name: "Maydon News statistikasi", title: `${d.league.label} jadvali`, url: `${siteConfig.url}/oyinlar/ligalar/${d.league.key}` }, table: d.table });
+  return saveDraft({ ...(await checked(prompt, data)), label: d.league.label, color: d.league.color, rows: d.rows, kind, keys: [{ id: d.id, title: "" }], source: { name: "Maydon News statistikasi", title: `${d.league.label} jadvali`, url: `${siteConfig.url}/oyinlar/ligalar/${d.league.key}` }, table: d.table });
 }
 
 const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
@@ -273,12 +285,19 @@ export async function publishDraft(edit?: { title: string; excerpt: string; cont
   const { limit } = await getAiConfig();
   if ((await sentToday()) >= limit) throw new Error(`Bugungi limit (${limit}) tugadi.`);
   const d: AiDraft = { ...old, ...edit };
+  const history = await getHistory();
+  if (d.keys?.some((k) => seen(history, k))) {
+    await deleteDraft();
+    throw new Error("Bu material allaqachon yuborilgan, qoralama o'chirildi.");
+  }
   if (d.title !== old.title) d.image = await store(d);
   const article = { title: d.title, excerpt: d.excerpt, image: d.image, category: "chempionatlar", tags: [d.label] };
   d.slug = await saveArticle({ ...article, slug: d.slug, content: `${d.content}\n\n${siteTail(d)}`, date: todayTashkent(), kind: "maqola", author: "Maydon News", featured: false, draft: false, media: "none" });
   await kvSet("ai:draft", JSON.stringify(d)); // Telegram xato bersa, qayta yuborishda maqola takrorlanmaydi
   await sendPost(d, article);
   await kvIncrEx(countKey(), 36 * 3600);
+  if (d.kind) await countKind(d.kind);
+  await remember(d.keys ?? []);
   await deleteDraft();
 }
 
@@ -289,10 +308,26 @@ export async function runAiAuto(): Promise<void> {
   if (!auto || limit < 1 || hour < 10 || hour >= 22 || !telegramConfigured()) return;
   if ((await sentToday()) >= limit || (await getDraft())) return;
   if (!(await kvLock("ai:auto", Math.floor((12 * 3600) / limit)))) return;
-  await createDraft();
-  try {
-    await publishDraft();
-  } finally {
-    await deleteDraft(); // avto rejim qoralamada tiqilib qolmasin
+  // Ulushiga nisbatan eng orqada qolgan tur tanlanadi
+  const quota = quotas(limit);
+  const sent = await sentByKind();
+  const kinds = (Object.keys(quota) as Kind[])
+    .filter((k) => sent[k] < quota[k])
+    .sort((a, b) => sent[a] / quota[a] - sent[b] / quota[b]);
+  const started = Date.now();
+  for (const kind of kinds) {
+    if (Date.now() - started > 8000) break;
+    try {
+      await createDraft(kind);
+    } catch (e) {
+      console.error("ai-auto:", kind, e);
+      continue; // material yo'q bo'lsa, keyingi tur
+    }
+    try {
+      await publishDraft();
+    } finally {
+      await deleteDraft(); // avto rejim qoralamada tiqilib qolmasin
+    }
+    break;
   }
 }
