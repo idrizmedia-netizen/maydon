@@ -1,3 +1,4 @@
+import { loadPhoto } from "./ai-card";
 // Tashqi manbalar: RSS yangiliklari va Vikipediya. Matn ko'chirilmaydi, AI o'z so'zlari bilan yozadi, manba havolasi qo'yiladi.
 export type SourceItem = { title: string; text: string; link: string };
 
@@ -106,8 +107,45 @@ async function stockPhoto(theme: string): Promise<Photo | undefined> {
   return p && { url: p.src.large, credit: `Foto: ${p.photographer} / Pexels` };
 }
 
-// Tartib: qahramon surati -> Commons qidiruvi -> mavzuga oid surat -> (topilmasa) chizma
+const pick = <T,>(list: T[]): T | undefined => list[Math.floor(Math.random() * list.length)];
+const json = async (url: string) => {
+  const res = await get(url);
+  if (!res.ok) throw new Error(String(res.status));
+  return res.json();
+};
+
+// Openverse: kalitsiz, ochiq litsenziyali suratlar. name berilsa, sarlavhada shu ism bo'lishi shart
+async function openverse(query: string, name?: string): Promise<Photo | undefined> {
+  const q = new URLSearchParams({ q: query, license: "cc0,pdm,by,by-sa", category: "photograph", page_size: "20" });
+  const list = ((await json(`https://api.openverse.org/v1/images/?${q}`)).results ?? []) as any[];
+  const p = name ? list.find((x) => String(x.title).toLowerCase().includes(name)) : pick(list);
+  return p && { url: p.url, credit: `Foto: ${String(p.creator ?? "noma'lum muallif").slice(0, 50)} / ${p.license === "pdm" ? "Public domain" : `CC ${String(p.license).toUpperCase()}`} / Openverse` };
+}
+
+async function pixabay(query: string): Promise<Photo | undefined> {
+  const key = process.env.PIXABAY_API_KEY?.trim();
+  if (!key) return;
+  const q = new URLSearchParams({ key, q: query, image_type: "photo", safesearch: "true", per_page: "20" });
+  const p = pick(((await json(`https://pixabay.com/api/?${q}`)).hits ?? []) as any[]);
+  return p && { url: p.largeImageURL, credit: `Foto: ${p.user} / Pixabay` };
+}
+
+// Har bir manba navbati bilan sinaladi; rasm ochilmasa, keyingisiga o'tiladi. Hech biri bo'lmasa - chizma.
 export async function findPhoto(subject: string | undefined, theme = "stadion"): Promise<Photo | undefined> {
-  const none = () => undefined;
-  return (subject && ((await portrait(subject).catch(none)) || (await commonsSearch(subject).catch(none)))) || (await stockPhoto(theme).catch(none));
+  const query = STOCK[theme] ?? STOCK.stadion;
+  const sources: (() => Promise<Photo | undefined>)[] = [
+    ...(subject ? [() => portrait(subject), () => commonsSearch(subject), () => openverse(subject, subject.split(" ").pop()!.toLowerCase())] : []),
+    ...[() => pixabay(query), () => stockPhoto(theme)].sort(() => Math.random() - 0.5),
+    () => openverse(query),
+  ];
+  const deadline = Date.now() + 12_000; // post tayyorlash 60 soniyaga sig'ishi uchun
+  for (const source of sources) {
+    if (Date.now() > deadline) break;
+    try {
+      const photo = await source();
+      if (photo && (await loadPhoto(photo.url))) return photo;
+    } catch {
+      // keyingi manba
+    }
+  }
 }
