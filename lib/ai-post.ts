@@ -55,41 +55,80 @@ async function pickData() {
   throw new Error("Yangi jadval ma'lumoti topilmadi (avval jadvallarni yangilang).");
 }
 
-const numbers = (s: string): string[] => s.match(/\d+/g) ?? [];
+// "1,000" va "1 000" bir xil; inglizcha so'z bilan yozilgan sonlar ham manbada bor deb hisoblanadi
+const numbers = (s: string): string[] => (s.replace(/(\d)[,\s\u00a0](?=\d{3}\b)/g, "$1").match(/\d+/g) ?? []).map((n) => String(Number(n)));
+const WORDS = "one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve".split("|");
+const ORDINALS = "first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|eleventh|twelfth".split("|");
+const wordNumbers = (s: string) => WORDS.flatMap((w, i) => (new RegExp(`\\b(${w}|${ORDINALS[i]})\\b`, "i").test(s) ? [String(i + 1)] : []));
 
-async function askGemini(prompt: string): Promise<Text> {
+const SCHEMA = {
+  type: "OBJECT",
+  properties: Object.fromEntries(["title", "excerpt", "content", "theme", "subject"].map((k) => [k, { type: "STRING" }])),
+  required: ["title", "excerpt", "content"],
+};
+
+async function askGemini(prompt: string, timeout: number): Promise<Text> {
   const key = process.env.GEMINI_API_KEY?.trim();
   if (!key) throw new Error("GEMINI_API_KEY sozlanmagan.");
   const model = process.env.GEMINI_MODEL?.trim() || "gemini-3.5-flash-lite";
   const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
     method: "POST",
     headers: { "Content-Type": "application/json", "x-goog-api-key": key },
-    body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }], generationConfig: { responseMimeType: "application/json" } }),
-    signal: AbortSignal.timeout(45_000),
+    body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }], generationConfig: { responseMimeType: "application/json", responseSchema: SCHEMA } }),
+    signal: AbortSignal.timeout(timeout),
     cache: "no-store",
-  }).catch((e) => {
-    if (e?.name === "TimeoutError") throw new Error(`Gemini (${model}) 45 soniyada javob bermadi. Birozdan keyin qayta urinib ko'ring.`);
-    throw e;
+  }).catch(() => {
+    throw new Error("Gemini javob bermadi. 1-2 daqiqadan keyin qayta urinib ko'ring.");
   });
-  if (!res.ok) throw new Error(`Gemini xatosi: ${res.status} ${(await res.text()).slice(0, 150)}`);
+  if (res.status === 429) throw new Error("Gemini'ning bepul limiti vaqtincha tugadi. Birozdan keyin urinib ko'ring.");
+  if (!res.ok) throw new Error(`Gemini xatosi: ${res.status}. Birozdan keyin qayta urinib ko'ring.`);
   const data = await res.json();
-  const out = JSON.parse(data.candidates?.[0]?.content?.parts?.map((p: { text?: string }) => p.text ?? "").join("") || "{}");
+  const raw: string = data.candidates?.[0]?.content?.parts?.map((p: { text?: string }) => p.text ?? "").join("") ?? "";
+  let out;
+  try {
+    out = JSON.parse(raw.replace(/\\(?!["\\/bfnrtu])/g, ""));
+  } catch {
+    throw new Error("AI javobi buzuq keldi. Qayta urinib ko'ring.");
+  }
   if (!out.title || !out.excerpt || !out.content) throw new Error("Gemini to'liq javob bermadi.");
   return { title: String(out.title), excerpt: String(out.excerpt), content: String(out.content), theme: THEMES.includes(out.theme) ? out.theme : undefined, subject: String(out.subject ?? "") };
 }
+
 
 export type AiKind = "jadval" | "yangilik" | "tarix" | "kun";
 type Text = { title: string; excerpt: string; content: string; theme?: Theme; subject?: string };
 type Base = Text & { label: string; color: string; rows: CardRow[]; table?: TableRow[]; photo?: Photo; source: Source };
 
-// Manbada yo'q raqam chiqsa, bir marta qayta so'raladi, keyin to'xtatiladi
+// 3 martagacha urinadi. Manbada yo'q raqam qolsa, faqat o'sha gaplar olib tashlanadi.
 async function checked(prompt: string, data: string): Promise<Text> {
-  const allowed = new Set(numbers(data));
-  for (let attempt = 0; attempt < 2; attempt++) {
-    const out = await askGemini(prompt);
-    if (!numbers(`${out.title} ${out.excerpt} ${out.content}`).some((n) => !allowed.has(n))) return out;
+  const allowed = new Set([...numbers(data), ...wordNumbers(data), dateTashkent(0).slice(0, 4)]);
+  const bad = (s: string) => numbers(s).filter((n) => !allowed.has(n));
+  const deadline = Date.now() + 48_000; // sahifa 60 soniyada uziladi
+  let hint = "";
+  let last: Text | undefined;
+  let error: unknown;
+  for (let i = 0; i < 3 && deadline - Date.now() > 6000; i++) {
+    try {
+      const out = await askGemini(prompt + hint, Math.min(25_000, deadline - Date.now()));
+      const wrong = bad(`${out.title} ${out.excerpt} ${out.content}`);
+      if (!wrong.length) return out;
+      last = out;
+      hint = `\nOldingi javobda materialda yo'q raqamlar bor edi: ${wrong.join(", ")}. Ularni ishlatma.`;
+    } catch (e) {
+      error = e;
+    }
   }
-  throw new Error("AI manbada yo'q raqam yozdi, post to'xtatildi. Qayta urinib ko'ring.");
+  if (last && !bad(`${last.title} ${last.excerpt}`).length) {
+    const content = last.content
+      .split("\n")
+      .map((line) => line.split(/(?<=[.!?])\s+/).filter((x) => !bad(x).length).join(" "))
+      .join("\n")
+      .replace(/\n{3,}/g, "\n\n")
+      .trim();
+    if (content.length > 200) return { ...last, content };
+  }
+  if (last) throw new Error("AI manbada yo'q raqam yozdi. Qayta urinib ko'ring.");
+  throw error instanceof Error ? error : new Error("Gemini javob bermadi. Qayta urinib ko'ring.");
 }
 
 // Fotosuratli PNG katta bo'ladi, shuning uchun JPEG qilib saqlanadi
