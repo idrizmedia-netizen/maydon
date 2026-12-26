@@ -1,6 +1,6 @@
 import { loadPhoto } from "./ai-card";
 // Tashqi manbalar: RSS yangiliklari va Vikipediya. Matn ko'chirilmaydi, AI o'z so'zlari bilan yozadi, manba havolasi qo'yiladi.
-export type SourceItem = { title: string; text: string; link: string };
+export type SourceItem = { title: string; text: string; link: string; birthday?: boolean };
 
 const UA = { "User-Agent": "MaydonNews/1.0 (https://maydonnews.uz)" };
 const get = (url: string) => fetch(url, { headers: UA, cache: "no-store", signal: AbortSignal.timeout(8000) });
@@ -68,6 +68,7 @@ export async function onThisDay(month: string, day: string, year: number): Promi
           const p = e.pages[0];
           return {
             title: p.normalizedtitle ?? p.title,
+            birthday: kind === "births",
             text: `${kind === "births" ? "Tug'ilgan kun. " : ""}Sana: ${year - e.year} yil oldin, ${e.year}-yil. ${e.text}. ${p.extract ?? ""}`.slice(0, 2000),
             link: p.content_urls.desktop.page as string,
           };
@@ -88,9 +89,9 @@ const freeInfo = (info: any): Photo | undefined => {
 async function commonsSearch(subject: string): Promise<Photo | undefined> {
   const q = new URLSearchParams({ action: "query", format: "json", generator: "search", gsrnamespace: "6", gsrsearch: `${subject} filetype:bitmap`, gsrlimit: "10", prop: "imageinfo", iiprop: "url|extmetadata|mime", iiurlwidth: "1000" });
   const data = await (await get(`https://commons.wikimedia.org/w/api.php?${q}`)).json();
-  const word = subject.split(" ").pop()!.toLowerCase();
+  const words = plain(subject).split(" ");
   for (const p of Object.values(data.query?.pages ?? {}) as any[]) {
-    const photo = p.title.toLowerCase().includes(word) ? freeInfo(p.imageinfo?.[0]) : undefined;
+    const photo = words.every((w) => plain(p.title).includes(w)) ? freeInfo(p.imageinfo?.[0]) : undefined;
     if (photo) return photo;
   }
 }
@@ -118,7 +119,7 @@ const json = async (url: string) => {
 async function openverse(query: string, name?: string): Promise<Photo | undefined> {
   const q = new URLSearchParams({ q: query, license: "cc0,pdm,by,by-sa", category: "photograph", page_size: "20" });
   const list = ((await json(`https://api.openverse.org/v1/images/?${q}`)).results ?? []) as any[];
-  const p = name ? list.find((x) => String(x.title).toLowerCase().includes(name)) : pick(list);
+  const p = name ? list.find((x) => plain(String(x.title)).includes(name)) : pick(list);
   return p && { url: p.url, credit: `Foto: ${String(p.creator ?? "noma'lum muallif").slice(0, 50)} / ${p.license === "pdm" ? "Public domain" : `CC ${String(p.license).toUpperCase()}`} / Openverse` };
 }
 
@@ -131,12 +132,12 @@ async function pixabay(query: string): Promise<Photo | undefined> {
 }
 
 // Har bir manba navbati bilan sinaladi; rasm ochilmasa, keyingisiga o'tiladi. Hech biri bo'lmasa - chizma.
-export async function findPhoto(subject: string | undefined, theme = "stadion"): Promise<Photo | undefined> {
+export async function findPhoto(subject: string | undefined, theme = "stadion", stock = true): Promise<Photo | undefined> {
   const query = STOCK[theme] ?? STOCK.stadion;
   const sources: (() => Promise<Photo | undefined>)[] = [
-    ...(subject ? [() => portrait(subject), () => commonsSearch(subject), () => openverse(subject, subject.split(" ").pop()!.toLowerCase())] : []),
-    ...[() => pixabay(query), () => stockPhoto(theme)].sort(() => Math.random() - 0.5),
-    () => openverse(query),
+    ...(subject ? [() => portrait(subject), () => commonsSearch(subject), () => openverse(subject, plain(subject))] : []),
+    // stock=false: aniq odam/klub surati bo'lmasa, tasodifiy fotobank rasmi qo'yilmaydi
+    ...(stock ? [...[() => pixabay(query), () => stockPhoto(theme)].sort(() => Math.random() - 0.5), () => openverse(query)] : []),
   ];
   const deadline = Date.now() + 12_000; // post tayyorlash 60 soniyaga sig'ishi uchun
   for (const source of sources) {
@@ -148,4 +149,23 @@ export async function findPhoto(subject: string | undefined, theme = "stadion"):
       // keyingi manba
     }
   }
+}
+
+// Ism solishtirish uchun: kichik harf, urg'u belgilarisiz
+const plain = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/\s*\(.*?\)/g, "").toLowerCase().trim();
+
+// Trenddagi futbolchilar: Vikipediyada oxirgi 60 kunda ko'p o'qilganlari
+export async function trending(items: SourceItem[], min = 60_000): Promise<SourceItem[]> {
+  const views = await Promise.all(
+    items.slice(0, 25).map(async (i) => {
+      try {
+        const data = await json(`https://en.wikipedia.org/w/api.php?${new URLSearchParams({ action: "query", format: "json", prop: "pageviews", titles: i.title })}`);
+        const page = Object.values(data.query?.pages ?? {})[0] as { pageviews?: Record<string, number | null> };
+        return Object.values(page?.pageviews ?? {}).reduce<number>((n, v) => n + (v ?? 0), 0);
+      } catch {
+        return 0;
+      }
+    }),
+  );
+  return items.slice(0, 25).filter((_, i) => views[i] >= min);
 }

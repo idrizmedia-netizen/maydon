@@ -1,6 +1,6 @@
 // AI post: bazadagi jadvaldan Gemini matn yozadi, kod raqamlarni tekshiradi. Kunlik limit va avto rejim admin -> AI postlar.
 import { loadPhoto, renderAiCard, THEMES, type CardRow, type TableRow, type Theme } from "./ai-card";
-import { findPhoto, onThisDay, rssItems, wikiClub, type Photo, type SourceItem } from "./ai-sources";
+import { findPhoto, onThisDay, rssItems, trending, wikiClub, type Photo, type SourceItem } from "./ai-sources";
 import { saveArticle } from "./articles";
 import { storeImage } from "./auto-article";
 import { siteConfig } from "./config";
@@ -159,15 +159,19 @@ async function fromSource(kind: "yangilik" | "tarix" | "kun"): Promise<AiDraft> 
   if (kind === "kun") {
     const news = (await rssItems()).filter((i) => !used.includes(i.link)).sort(() => Math.random() - 0.5).slice(0, 12);
     if (news.length >= 3) item = { title: "Kun yangiliklari", text: news.map((n) => `- ${n.title}. ${n.text.slice(0, 300)}`).join("\n"), link: news[0].link };
-  } else if (kind === "tarix" && Math.random() < 0.7) {
+  } else if (kind === "tarix" && Math.random() < 0.6) {
     const [y, m, day] = dateTashkent(0).split("-");
-    const list = (await onThisDay(m, day, Number(y))).filter((i) => !used.includes(i.link));
+    const all = (await onThisDay(m, day, Number(y))).filter((i) => !used.includes(i.link));
+    // Tug'ilgan kunlar kamroq (taxminan 4 ta faktdan 1 tasi) va faqat mashhurlar
+    const famous = Math.random() < 0.4 ? await trending(all.filter((i) => i.birthday)) : [];
+    const list = famous.length ? famous : all.filter((i) => !i.birthday);
     item = list[Math.floor(Math.random() * list.length)];
   }
   if (kind === "yangilik") {
     const fresh = (await rssItems()).filter((i) => !used.includes(i.link));
     item = fresh[Math.floor(Math.random() * fresh.length)];
-  } else if (kind === "tarix") {
+  }
+  if (kind === "tarix" && !item) {
     for (let i = 0; i < 4 && !item; i++) {
       const d = await pickData();
       const team = d.rows[Math.floor(Math.random() * d.rows.length)];
@@ -189,7 +193,7 @@ Material:\n${data}`,
   const name = host.includes("wikipedia") ? "Vikipediya" : host.includes("bbc") ? "BBC Sport" : host.includes("guardian") ? "The Guardian" : host.includes("sky") ? "Sky Sports" : host.includes("espn") ? "ESPN" : host;
   const draft = await saveDraft({
     ...out,
-    photo: await findPhoto(out.subject, out.theme),
+    photo: await findPhoto(item.birthday ? item.title : out.subject, out.theme, kind !== "tarix"),
     source: { name, title: item.title, url: item.link },
     label: kind === "tarix" ? "Qiziqarli fakt" : kind === "kun" ? "Kun yangiliklari" : "Jahon futboli",
     color: "#F5C518",
