@@ -19,6 +19,7 @@ import { FOOTBALL_LEAGUES, type LeagueDef } from "./sports-api";
 import { shortTeamName } from "./team-name";
 import { rateTeam } from "./team-rating";
 import { channelLink, sendPhotoUpload } from "./telegram-games";
+import { sendRoundDetails } from "./round-extra";
 import { cleanChannelId, telegramConfigured } from "./telegram";
 import { takeTelegramSlot } from "./telegram-quota";
 
@@ -197,6 +198,7 @@ export async function runRoundReports(opts: { maxNew?: number } = {}): Promise<R
           const link = channelLink();
           const caption = `📊 <b>${rep.title.replace(/&/g, "&amp;").replace(/</g, "&lt;")}</b>\n\n⚽️ ${rep.games} ta o'yin, ${rep.goals} ta gol\n🌐 ${url}`;
           await sendPhotoUpload(cleanChannelId(process.env.TELEGRAM_CHANNEL_ID), png, caption, { inline_keyboard: [[{ text: "Batafsil →", url }, ...(link ? [{ text: "Kanalga obuna", url: link }] : [])]] }).catch(() => null);
+          await sendRoundDetails(def, g.matches, rep.title).catch((e) => console.error("tur-tafsilot:", e));
         }
       } catch (e) {
         out.errors.push(`${def.label} ${g.md}-tur: ${e instanceof Error ? e.message : "xato"}`.slice(0, 160));

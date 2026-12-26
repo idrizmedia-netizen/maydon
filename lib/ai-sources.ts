@@ -1,11 +1,11 @@
 import { loadPhoto } from "./ai-card";
 // Tashqi manbalar: RSS yangiliklari va Vikipediya. Matn ko'chirilmaydi, AI o'z so'zlari bilan yozadi, manba havolasi qo'yiladi.
-export type SourceItem = { title: string; text: string; link: string; birthday?: boolean };
+export type SourceItem = { title: string; text: string; link: string };
 
 const UA = { "User-Agent": "MaydonNews/1.0 (https://maydonnews.uz)" };
 const get = (url: string) => fetch(url, { headers: UA, cache: "no-store", signal: AbortSignal.timeout(8000) });
 // AI_RSS (vergul bilan) - o'z manbalaringiz
-const FEEDS = "https://feeds.bbci.co.uk/sport/football/rss.xml,https://www.theguardian.com/football/rss,https://www.skysports.com/rss/12040,https://www.espn.com/espn/rss/soccer/news";
+const FEEDS = "https://feeds.bbci.co.uk/sport/football/rss.xml,https://www.theguardian.com/football/rss,https://www.skysports.com/rss/11095,https://www.espn.com/espn/rss/soccer/news";
 
 const clean = (s = "") =>
   s.replace(/<!\[CDATA\[|\]\]>/g, "").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/<[^>]+>/g, " ")
@@ -26,7 +26,9 @@ export async function rssItems(): Promise<SourceItem[]> {
       }
     }),
   );
-  return lists.flat().filter((i) => i.title && i.text && /^https:\/\//.test(i.link));
+  // Faqat futbol
+  const other = /\b(cricket|tennis|golf|boxing|formula|f1|rugby|nfl|nba|darts|snooker|racing|cycling|athletics|netball)\b/i;
+  return lists.flat().filter((i) => i.title && i.text && /^https:\/\//.test(i.link) && !other.test(`${i.link} ${i.title}`));
 }
 
 export async function wikiClub(team: string): Promise<SourceItem | null> {
@@ -61,15 +63,14 @@ async function portrait(subject: string): Promise<Photo | undefined> {
 export async function onThisDay(month: string, day: string, year: number): Promise<SourceItem[]> {
   try {
     const data = await (await get(`https://en.wikipedia.org/api/rest_v1/feed/onthisday/all/${month}/${day}`)).json();
-    return ["selected", "events", "births"].flatMap((kind) =>
+    return ["selected", "events"].flatMap((kind) =>
       ((data[kind] ?? []) as any[])
         .filter((e) => /footbal/i.test(e.text + (e.pages?.[0]?.description ?? "")) && !/American|Australian|gridiron|Canadian/i.test(e.text + (e.pages?.[0]?.description ?? "")) && e.pages?.[0])
         .map((e) => {
           const p = e.pages[0];
           return {
             title: p.normalizedtitle ?? p.title,
-            birthday: kind === "births",
-            text: `${kind === "births" ? "Tug'ilgan kun. " : ""}Sana: ${year - e.year} yil oldin, ${e.year}-yil. ${e.text}. ${p.extract ?? ""}`.slice(0, 2000),
+            text: `Sana: ${year - e.year} yil oldin, ${e.year}-yil. ${e.text}. ${p.extract ?? ""}`.slice(0, 2000),
             link: p.content_urls.desktop.page as string,
           };
         }),
@@ -132,7 +133,7 @@ async function pixabay(query: string): Promise<Photo | undefined> {
 }
 
 // Har bir manba navbati bilan sinaladi; rasm ochilmasa, keyingisiga o'tiladi. Hech biri bo'lmasa - chizma.
-export async function findPhoto(subject: string | undefined, theme = "stadion", stock = true): Promise<Photo | undefined> {
+export async function findPhoto(subject: string | undefined, theme = "stadion", stock = true, used: (url: string) => boolean = () => false): Promise<Photo | undefined> {
   const query = STOCK[theme] ?? STOCK.stadion;
   const sources: (() => Promise<Photo | undefined>)[] = [
     ...(subject ? [() => portrait(subject), () => commonsSearch(subject), () => openverse(subject, plain(subject))] : []),
@@ -144,7 +145,7 @@ export async function findPhoto(subject: string | undefined, theme = "stadion", 
     if (Date.now() > deadline) break;
     try {
       const photo = await source();
-      if (photo && (await loadPhoto(photo.url))) return photo;
+      if (photo && !used(photo.url) && (await loadPhoto(photo.url))) return photo; // bir rasm ikki marta ishlatilmaydi
     } catch {
       // keyingi manba
     }
@@ -154,18 +155,3 @@ export async function findPhoto(subject: string | undefined, theme = "stadion", 
 // Ism solishtirish uchun: kichik harf, urg'u belgilarisiz
 const plain = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/\s*\(.*?\)/g, "").toLowerCase().trim();
 
-// Trenddagi futbolchilar: Vikipediyada oxirgi 60 kunda ko'p o'qilganlari
-export async function trending(items: SourceItem[], min = 60_000): Promise<SourceItem[]> {
-  const views = await Promise.all(
-    items.slice(0, 25).map(async (i) => {
-      try {
-        const data = await json(`https://en.wikipedia.org/w/api.php?${new URLSearchParams({ action: "query", format: "json", prop: "pageviews", titles: i.title })}`);
-        const page = Object.values(data.query?.pages ?? {})[0] as { pageviews?: Record<string, number | null> };
-        return Object.values(page?.pageviews ?? {}).reduce<number>((n, v) => n + (v ?? 0), 0);
-      } catch {
-        return 0;
-      }
-    }),
-  );
-  return items.slice(0, 25).filter((_, i) => views[i] >= min);
-}
