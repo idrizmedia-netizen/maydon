@@ -1,4 +1,5 @@
 import { getAiConfig, getDraft, MAX_LIMIT, sentToday } from "@/lib/ai-post";
+import { quotas, sentByKind as loadByKind } from "@/lib/ai-history";
 import SubmitButton from "./SubmitButton";
 import { photoAction, autoAction, createAction, limitAction, removeAction, sendAction } from "./actions";
 
@@ -10,7 +11,7 @@ const btn = "rounded bg-hl px-4 py-2 font-bold text-ink hover:opacity-90";
 const input = "w-full rounded border border-line bg-surface px-3 py-2";
 
 export default async function AiPage({ searchParams }: { searchParams: Promise<{ msg?: string }> }) {
-  const [{ msg }, cfg, draft, sent] = await Promise.all([searchParams, getAiConfig(), getDraft(), sentToday()]);
+  const [{ msg }, cfg, draft, sent, sentByKind] = await Promise.all([searchParams, getAiConfig(), getDraft(), sentToday(), loadByKind()]);
   return (
     <div className="space-y-6">
       <h1 className="text-2xl font-extrabold">AI postlar</h1>
@@ -44,7 +45,9 @@ export default async function AiPage({ searchParams }: { searchParams: Promise<{
           </form>
         ))}
       </div>
-      <p className="text-sm text-muted">Avtomatik rejim faqat jadval tahlilini yuboradi. Qolganlarini manbasi bilan solishtirib, o'zingiz tasdiqlang.</p>
+      <p className="text-sm text-muted">
+        Avtomatik taqsimot: jahon yangiligi {quotas(cfg.limit).yangilik}, kun yangiliklari {quotas(cfg.limit).kun}, fakt {quotas(cfg.limit).tarix}, jadval {quotas(cfg.limit).jadval}. Bugun: {sentByKind.yangilik} / {sentByKind.kun} / {sentByKind.tarix} / {sentByKind.jadval}.
+      </p>
 
       {draft && (
         <form action={photoAction} className="space-y-2 rounded border border-line p-3">
