@@ -1,7 +1,7 @@
 import { leagueCoverage, getAiConfig, getDraft, MAX_LIMIT, sentToday } from "@/lib/ai-post";
 import { quotas, sentByKind as loadByKind } from "@/lib/ai-history";
 import SubmitButton from "./SubmitButton";
-import { photoAction, autoAction, createAction, limitAction, removeAction, sendAction } from "./actions";
+import { uploadAction, photoAction, autoAction, createAction, limitAction, removeAction, sendAction } from "./actions";
 
 export const metadata = { title: "AI postlar" };
 export const dynamic = "force-dynamic";
@@ -52,8 +52,17 @@ export default async function AiPage({ searchParams }: { searchParams: Promise<{
       <details className="text-sm text-muted">
         <summary>Jadval tahlili uchun tayyor chempionatlar: {coverage.ready.length}</summary>
         <p className="mt-2">{coverage.ready.join(", ") || "Yo'q"}</p>
-        {coverage.stale.length > 0 && <p className="mt-2">Jadvali eski yoki hali yetarli o'yin yo'q: {coverage.stale.join(", ")}</p>}
+        {coverage.stale.length > 0 && <p className="mt-2">Tugagan, to'xtab turgan yoki jadvali eski: {coverage.stale.join(", ")}</p>}
       </details>
+
+      {draft && (
+        <form action={uploadAction} className="space-y-2 rounded border border-line p-3">
+          <p className="text-sm font-semibold">Kompyuterdan rasm yuklash (3,5 MB gacha)</p>
+          <input name="file" type="file" accept="image/jpeg,image/png,image/webp" required aria-label="Rasm fayli" className={input} />
+          <input name="credit" placeholder="Muallif yoki manba (o'zingizniki bo'lsa, bo'sh qoldiring)" aria-label="Rasm muallifi" className={input} />
+          <SubmitButton className={btn}>Rasmni yuklash</SubmitButton>
+        </form>
+      )}
 
       {draft && (
         <form action={photoAction} className="space-y-2 rounded border border-line p-3">
