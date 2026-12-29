@@ -6,7 +6,6 @@ import { getMatchDayGames } from "@/lib/games";
 import { getLeagueLogos } from "@/lib/league-store";
 import { matchDayToday } from "@/lib/format";
 import { FOOTBALL_LEAGUES, GAME_CENTER_ITEMS } from "@/lib/sports-api";
-import { scheduleAutoSync } from "@/lib/auto-sync";
 
 export const metadata: Metadata = {
   title: "Musobaqalar",
@@ -17,7 +16,6 @@ export const dynamic = "force-dynamic";
 export const maxDuration = 60; // avtomatik yangilash javobdan keyin ishlaydi
 
 export default async function LeaguesPage() {
-  scheduleAutoSync();
   const todayGames = await getMatchDayGames(matchDayToday()).catch(() => []);
   const logos = await getLeagueLogos().catch(() => ({} as Record<string, string>));
 
