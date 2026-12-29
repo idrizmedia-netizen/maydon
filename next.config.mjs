@@ -1,6 +1,8 @@
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   reactStrictMode: true,
+  // Admin panelda rasm yuklash uchun (standart limit 1 MB)
+  experimental: { serverActions: { bodySizeLimit: "4mb" } },
   // Bitta asosiy manzil: eski *.vercel.app manzillari (masalan maydon1.vercel.app)
   // https://maydonnews.uz ga avtomatik o'tkaziladi (sahifa yo'li saqlanadi). /api/cron tegilmaydi: cron/pinger chaqiruvlari buzilmasin.
   async redirects() {
