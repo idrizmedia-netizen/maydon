@@ -1,7 +1,6 @@
 import Link from "next/link";
 import LiveRefresh from "./LiveRefresh";
 import TeamCrest from "./TeamCrest";
-import { scheduleAutoSync } from "@/lib/auto-sync";
 import { matchDayToday } from "@/lib/format";
 import { getGamesForView, type Game } from "@/lib/games";
 
@@ -19,7 +18,6 @@ function order(a: Game, b: Game) {
 
 // Header tagidagi "Bugungi o'yinlar" lentasi: jonli hisob, vaqt va natijalar. Har sahifada ko'rinadi.
 export default async function ScoreTicker() {
-  scheduleAutoSync(); // eskirgan ma'lumotlarni javobdan keyin yangilaydi (qulflar bilan himoyalangan)
   const games = (await getGamesForView(matchDayToday()).catch(() => [])).sort(order).slice(0, 24);
   if (games.length === 0) return null;
   const live = games.some((g) => g.status === "jonli");
