@@ -23,7 +23,6 @@ import {
   type StandingTable,
 } from "@/lib/league-store";
 import { FOOTBALL_LEAGUES, tashkentDate } from "@/lib/sports-api";
-import { scheduleAutoSync } from "@/lib/auto-sync";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60; // avtomatik yangilash javobdan keyin ishlaydi
@@ -237,7 +236,6 @@ function Empty({ children }: { children: React.ReactNode }) {
 export default async function LeaguePage({ params, searchParams }: Props) {
   const { liga } = await params;
   const sp = await searchParams;
-  scheduleAutoSync();
   const def = FOOTBALL_LEAGUES.find((l) => l.key === liga);
   if (!def) notFound();
   // Statistika: liga sahifasi ko'rilishi (bir tashrifchi 30 daqiqada bir marta)
