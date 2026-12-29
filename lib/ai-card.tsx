@@ -1,5 +1,6 @@
 import { ImageResponse } from "next/og";
 import { Crest, loadSiteLogo, prefetchImages } from "./games-image";
+import { kvGet } from "./kv";
 import { OG_FONTS } from "./og-fonts";
 
 export type CardRow = { team: string; value: string; crest?: string | null };
@@ -27,6 +28,12 @@ const COLS = [["O'", "p"], ["G'", "w"], ["D", "d"], ["M", "l"], ["UG", "gf"], ["
 
 // Havoladagi rasmni (jpg, png, webp) 900x900 JPEG'ga keltiradi
 export async function loadPhoto(url: string): Promise<string> {
+  // Yuklangan rasm bazadan o'qiladi
+  if (url.startsWith("/api/img/")) {
+    const stored = JSON.parse((await kvGet(`img:${url.slice(9)}`, { fresh: true })) || "null");
+    if (!stored) throw new Error("rasm topilmadi");
+    return `data:image/${stored.type};base64,${stored.data}`;
+  }
   const res = await fetch(url, { headers: { "User-Agent": "MaydonNews/1.0 (https://maydonnews.uz)" }, signal: AbortSignal.timeout(8000) });
   if (!res.ok) throw new Error("rasm ochilmadi");
   const sharp = (await import("sharp")).default;

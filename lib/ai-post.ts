@@ -60,10 +60,10 @@ const ready = (s: { updatedAt: number; tables: { rows: { played: number }[] }[] 
 };
 
 export async function leagueCoverage() {
-  const list = await Promise.all(FOOTBALL_LEAGUES.map(async (l) => ({ label: l.label, s: await getStandings(l.key) })));
+  const list = await Promise.all(FOOTBALL_LEAGUES.map(async (l) => ({ label: l.label, s: await getStandings(l.key), on: await ongoing(l.key) })));
   return {
-    ready: list.filter((x) => x.s && ready(x.s)).map((x) => x.label),
-    stale: list.filter((x) => x.s && !ready(x.s)).map((x) => x.label),
+    ready: list.filter((x) => x.s && ready(x.s) && x.on).map((x) => x.label),
+    stale: list.filter((x) => x.s && !(ready(x.s) && x.on)).map((x) => x.label),
   };
 }
 
@@ -82,7 +82,7 @@ async function pickData(fresh = false) {
   for (const l of leagues) {
     const s = await getStandings(l.key);
     // Eskirgan (7 kundan oshgan) yoki mavsum boshidagi jadval ishlatilmaydi
-    if (!s || !ready(s)) continue;
+    if (!s || !ready(s) || !(await ongoing(l.key))) continue;
     const all = s.tables[0]?.rows ?? [];
     const t = seq % TOPICS.length;
     const sorted = [...all].sort((a, b) => (t === 1 ? b.gf - a.gf : t === 2 ? a.ga - b.ga : a.pos - b.pos)).slice(0, 6);
@@ -301,6 +301,32 @@ async function sendPost(d: AiDraft, article: { title: string; excerpt: string; i
   if (res.ok) return void (await kvSet(`tg:posted:${slug}`, String(res.result?.message_id ?? 0)));
   const t = await postArticleToTelegram({ ...article, slug });
   if (!t.ok) throw new Error(`Telegram: ${t.detail ?? t.reason}`);
+}
+
+// Davom etayotgan chempionat: oxirgi 35 kunda o'yin o'tgan va keyingi 35 kunda o'yini bor
+async function ongoing(key: string): Promise<boolean> {
+  const matches = (await getStoredMatches(key).catch(() => null))?.matches ?? [];
+  const today = dateTashkent(0);
+  const from = dateTashkent(-35);
+  const to = dateTashkent(35);
+  return (
+    matches.some((m) => m.score1 !== null && m.date >= from && m.date <= today) &&
+    matches.some((m) => m.score1 === null && m.date >= today && m.date <= to)
+  );
+}
+
+// Kompyuterdan yuklangan rasm
+export async function uploadDraftPhoto(file: File, credit: string): Promise<void> {
+  const d = await getDraft();
+  if (!d) throw new Error("Qoralama yo'q.");
+  if (!file?.size || file.size > 3.5 * 1024 * 1024 || !/^image\/(jpeg|png|webp)$/.test(file.type)) throw new Error("3,5 MB gacha JPG, PNG yoki WEBP rasm tanlang.");
+  const sharp = (await import("sharp")).default;
+  const jpg = await sharp(Buffer.from(await file.arrayBuffer())).rotate().resize(900, 900, { fit: "cover", position: "top" }).jpeg({ quality: 85 }).toBuffer();
+  const id = crypto.randomUUID().replace(/-/g, "").slice(0, 16);
+  await kvSet(`img:${id}`, JSON.stringify({ type: "jpeg", data: jpg.toString("base64") }));
+  const photo = { url: `/api/img/${id}`, credit: credit ? `Foto: ${credit.replace(/^foto:\s*/i, "").slice(0, 80)}` : "" };
+  const next = { ...d, photo };
+  await kvSet("ai:draft", JSON.stringify({ ...next, image: await store(next) }));
 }
 
 // Admin qo'ygan havoladagi rasm (foydalanishga ruxsat borligi admin zimmasida)
