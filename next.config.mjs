@@ -19,7 +19,19 @@ const nextConfig = {
     ];
   },
   async headers() {
+    // Vercel CDN keshi: sahifa har tashrifda emas, bir necha daqiqada bir marta yig'iladi.
+    const cdn = (source, seconds, missing) => ({
+      source,
+      ...(missing ? { missing } : {}),
+      headers: [{ key: "Vercel-CDN-Cache-Control", value: `max-age=${seconds}, stale-while-revalidate=60` }],
+    });
+    // Bosh sahifada sevimli jamoalar bor: kirgan foydalanuvchi javobi hech qachon keshga yozilmaydi
+    const guest = [{ type: "cookie", key: "maydon_user" }];
     return [
+      cdn("/", 120, guest),
+      cdn("/oyinlar", 60),
+      cdn("/oyinlar/ligalar/:path*", 300),
+      cdn("/yangiliklar", 120),
       {
         // Service worker har doim yangi bo'lishi kerak
         source: "/sw.js",
