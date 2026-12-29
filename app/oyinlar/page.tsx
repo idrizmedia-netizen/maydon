@@ -9,7 +9,6 @@ import GameDatePicker from "@/components/GameDatePicker";
 import LeagueBadge from "@/components/LeagueBadge";
 import GameCenterRow from "@/components/GameCenterRow";
 import { getLeagueLogos } from "@/lib/league-store";
-import { scheduleAutoSync } from "@/lib/auto-sync";
 
 export const metadata: Metadata = {
   title: "O'yinlar markazi",
@@ -44,7 +43,6 @@ type Props = { searchParams: Promise<{ kun?: string; liga?: string }> };
 
 export default async function PublicGameCenterPage({ searchParams }: Props) {
   const sp = await searchParams;
-  scheduleAutoSync();
   const leagueLogos = await getLeagueLogos().catch(() => ({} as Record<string, string>));
   const liveMode = sp.kun === "jonli";
   const date = liveMode ? matchDayToday() : resolveDate(sp.kun);
