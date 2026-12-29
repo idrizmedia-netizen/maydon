@@ -10,7 +10,6 @@ import { dateTashkent, formatDate, formatViews, matchDayToday, todayTashkent } f
 import { getLeagueLogos } from "@/lib/league-store";
 import { FOOTBALL_LEAGUES } from "@/lib/sports-api";
 import { getCategory, siteConfig, visibleCategories } from "@/lib/config";
-import { scheduleAutoSync } from "@/lib/auto-sync";
 import FavoriteTeams from "@/components/FavoriteTeams";
 import { getTeamBriefs } from "@/lib/team-data";
 import { USER_SESSION_COOKIE, verifyUserSession } from "@/lib/user-auth";
@@ -20,7 +19,6 @@ import { cookies } from "next/headers";
 export const maxDuration = 60; // o'yinlarni avtomatik yangilash javobdan keyin ishlaydi
 
 export default async function HomePage() {
-  scheduleAutoSync();
   // Bir-biriga bog'liq bo'lmagan so'rovlar parallel ketadi (sahifa tezroq chiqadi).
   const favsPromise = (async () => {
     const userId = await verifyUserSession((await cookies()).get(USER_SESSION_COOKIE)?.value);
