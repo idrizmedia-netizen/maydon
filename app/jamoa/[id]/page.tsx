@@ -8,7 +8,6 @@ import LeagueBadge from "@/components/LeagueBadge";
 import MatchRow from "@/components/MatchRow";
 import TeamCrest from "@/components/TeamCrest";
 import { getAllArticles } from "@/lib/articles";
-import { scheduleAutoSync } from "@/lib/auto-sync";
 import { siteConfig } from "@/lib/config";
 import { formatShortDate } from "@/lib/format";
 import { getLeagueLogos } from "@/lib/league-store";
@@ -52,7 +51,6 @@ function FormDots({ form }: { form: string | null }) {
 }
 
 export default async function TeamPage({ params }: Props) {
-  scheduleAutoSync();
   const id = parseTeamParam((await params).id);
   if (!id) notFound();
   const team = await getTeam(id);
